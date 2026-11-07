@@ -11,7 +11,6 @@ export const company = {
   city: '',
   signer: '',
   bank: null,
-  accent: 'emerald',
   features: {
     purchasing: false,
     inventoryItems: false,
