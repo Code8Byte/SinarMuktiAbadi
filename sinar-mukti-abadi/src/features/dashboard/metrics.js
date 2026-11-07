@@ -1,7 +1,7 @@
 import { computed } from 'vue'
 import { db } from '@/services/db'
 import { purchaseInvoiceRows, itemStock } from '@/services/purchasing'
-import { customerOf, lineRemaining, marginSummary, salesInvoiceRows, soProgress, soTotal } from '@/services/sales'
+import { marginSummary, salesInvoiceRows, soTotal } from '@/services/sales'
 import { features } from '@/config/company'
 
 export function useMetrics() {
@@ -34,24 +34,5 @@ export function useMetrics() {
       const now = new Date().toISOString().slice(0, 10)
       return invoices.value.filter((r) => r.status !== 'lunas' && r.paymentType === 'tempo' && r.dueDate && r.dueDate < now)
     }),
-    // Belum lunas tapi belum lewat jatuh tempo (yang sudah lewat masuk overdueInvoices).
-    dueSoonInvoices: computed(() => {
-      const now = new Date().toISOString().slice(0, 10)
-      return invoices.value.filter(
-        (r) => r.status !== 'lunas' && !(r.paymentType === 'tempo' && r.dueDate && r.dueDate < now),
-      )
-    }),
-    // SO open yang barangnya belum terkirim semua.
-    unfulfilledOrders: computed(() =>
-      db.salesOrders
-        .filter((so) => so.status === 'open' && so.lines.some((l) => lineRemaining(l) > 0))
-        .map((so) => ({
-          ...so,
-          customerName: customerOf(so)?.name || '-',
-          nilai: soTotal(so),
-          percent: soProgress(so).percent,
-          sisaQty: so.lines.reduce((a, l) => a + lineRemaining(l), 0),
-        })),
-    ),
   }
 }
