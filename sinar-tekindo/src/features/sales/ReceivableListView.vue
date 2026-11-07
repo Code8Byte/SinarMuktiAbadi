@@ -5,19 +5,37 @@ import DataTable from '@/shared/components/DataTable.vue'
 import StatCard from '@/shared/components/StatCard.vue'
 import StatusBadge from '@/shared/components/StatusBadge.vue'
 import ReceivablePaymentModal from './components/ReceivablePaymentModal.vue'
+import BillingLetterFormModal from './components/BillingLetterFormModal.vue'
 import { salesInvoiceRows } from '@/services/sales'
 import { rupiah, tanggal, today } from '@/shared/utils/format'
+import { usePermission } from '@/shared/composables/usePermission'
 
-const filter = ref('belum')
+const { can } = usePermission()
+
+const filter = ref('semua')
 
 const all = computed(() => salesInvoiceRows())
 const rows = computed(() => (filter.value === 'semua' ? all.value : all.value.filter((r) => r.status === filter.value)))
+
+const jumlah = computed(() => ({
+  semua: all.value.length,
+  belum: all.value.filter((r) => r.status === 'belum').length,
+  dp: all.value.filter((r) => r.status === 'dp').length,
+  lunas: all.value.filter((r) => r.status === 'lunas').length,
+}))
+
+// Cara bayar: Cash atau Tempo n hari. Sengaja TIDAK ada "DP ke-n" — datanya tidak
+// punya konsep DP; DP adalah status hasil hitungan dan sudah tampil di lencana status.
+function caraBayar(r) {
+  if (r.paymentType !== 'tempo' || !r.dueDate) return 'Cash'
+  return 'Tempo ' + Math.round((new Date(r.dueDate) - new Date(r.invoiceDate)) / 86400000) + ' hari'
+}
 
 const columns = [
   { key: 'invoiceNo', label: 'No. Invoice' },
   { key: 'customerName', label: 'Customer' },
   { key: 'invoiceDate', label: 'Tanggal', raw: (r) => r.invoiceDate },
-  { key: 'paymentType', label: 'Pembayaran' },
+  { key: 'paymentType', label: 'Cara Bayar', raw: (r) => caraBayar(r) },
   { key: 'dueDate', label: 'Jatuh Tempo', raw: (r) => r.dueDate },
   { key: 'total', label: 'Total', align: 'right', raw: (r) => r.total },
   { key: 'paid', label: 'Dibayar', align: 'right', raw: (r) => r.paid },
@@ -27,11 +45,17 @@ const columns = [
 ]
 
 const payOpen = ref(false)
+const suratOpen = ref(false)
 const target = ref(null)
 
 function openPay(row) {
   target.value = row
   payOpen.value = true
+}
+
+function openSurat(row) {
+  target.value = row
+  suratOpen.value = true
 }
 
 function isOverdue(row) {
@@ -41,7 +65,7 @@ function isOverdue(row) {
 
 <template>
   <div>
-    <PageHeader title="Piutang Customer" subtitle="Status dihitung otomatis: belum lunas, DP/sebagian, atau lunas." />
+    <PageHeader title="Piutang Customer" subtitle="Semua cara bayar ada di sini: cash, tempo, dan yang baru bayar DP." />
 
     <div class="mb-6 grid gap-4 sm:grid-cols-3">
       <StatCard label="Total Piutang" :value="rupiah(all.reduce((a, r) => a + r.outstanding, 0))" tone="amber" />
@@ -52,17 +76,17 @@ function isOverdue(row) {
     <DataTable :columns="columns" :rows="rows" search-placeholder="Cari invoice atau customer...">
       <template #toolbar>
         <select v-model="filter" class="input w-44">
-          <option value="semua">Semua status</option>
-          <option value="belum">Belum Lunas</option>
-          <option value="dp">DP / Sebagian</option>
-          <option value="lunas">Lunas</option>
+          <option value="semua">Semua status ({{ jumlah.semua }})</option>
+          <option value="belum">Belum Lunas ({{ jumlah.belum }})</option>
+          <option value="dp">DP / Sebagian ({{ jumlah.dp }})</option>
+          <option value="lunas">Lunas ({{ jumlah.lunas }})</option>
         </select>
       </template>
       <template #cell-invoiceNo="{ row }">
         <RouterLink class="font-medium text-brand-600 hover:underline" :to="{ name: 'sales-invoice-detail', params: { id: row.id } }">{{ row.invoiceNo }}</RouterLink>
       </template>
       <template #cell-invoiceDate="{ row }">{{ tanggal(row.invoiceDate) }}</template>
-      <template #cell-paymentType="{ row }"><StatusBadge :status="row.paymentType" /></template>
+      <template #cell-paymentType="{ row }">{{ caraBayar(row) }}</template>
       <template #cell-dueDate="{ row }">
         <span :class="isOverdue(row) ? 'font-medium text-rose-600' : ''">{{ row.dueDate ? tanggal(row.dueDate) : '-' }}</span>
       </template>
@@ -73,7 +97,8 @@ function isOverdue(row) {
       <template #cell-aksi="{ row }">
         <div class="flex justify-end gap-1">
           <RouterLink class="btn-ghost btn-sm" :to="{ name: 'sales-invoice-detail', params: { id: row.id } }">Buka</RouterLink>
-          <button class="btn-secondary btn-sm" :disabled="row.outstanding <= 0" @click="openPay(row)">Terima Bayar</button>
+          <button v-if="can('billing.manage')" class="btn-ghost btn-sm" :disabled="row.outstanding <= 0" @click="openSurat(row)">Surat Tagihan</button>
+          <button v-if="can('receivable.record')" class="btn-secondary btn-sm" :disabled="row.outstanding <= 0" @click="openPay(row)">Terima Bayar</button>
         </div>
       </template>
       <template #footer="{ rows: visible }">
@@ -88,6 +113,7 @@ function isOverdue(row) {
     </DataTable>
 
     <ReceivablePaymentModal v-model="payOpen" :invoice="target" />
+    <BillingLetterFormModal v-model="suratOpen" :invoice="target" />
 
   </div>
 </template>
