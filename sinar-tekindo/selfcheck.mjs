@@ -61,3 +61,72 @@ ok(so.status === 'close', 'invoice lunas = SO close')
 // Hapus pembayaran -> balik open
 S.deleteReceivablePayment(db.receivablePayments.at(-1).id)
 ok(so.status === 'open', 'pembayaran dihapus = SO balik open')
+
+/* ---------------- Papan kerja ---------------- */
+const W = await import('./src/services/worklist.js')
+const w = () => W.worklist()
+
+const baris = (desc, qty, harga) => [{ description: desc, unit: 'pcs', qty, unitPrice: harga }]
+const buatSo = (tgl, desc, qty, harga) =>
+  S.saveSalesOrder({ customerId: cust.id, orderDate: tgl, poNo: '', note: '', lines: baris(desc, qty, harga) }).row
+const kirim = (soRow, tgl, qty) =>
+  S.createDeliveryNote({ salesOrderId: soRow.id, deliveredAt: tgl, lines: [{ salesOrderLineId: soRow.lines[0].id, qty }] }).row
+const tagih = (soRow, tgl, jenis, jt, sjRow) =>
+  S.saveSalesInvoice({ customerId: cust.id, salesOrderId: soRow.id, invoiceDate: tgl, paymentType: jenis, dueDate: jt, deliveryNoteIds: [sjRow.id] }).row
+
+// SO kirim sebagian: masih ada sisa DAN surat jalannya belum diinvoice
+const soSebagian = buatSo('2026-01-05', 'Mata Bor 8mm', 10, 60000)
+kirim(soSebagian, '2026-01-06', 4)
+
+// SO dibatalkan, masih ada sisa kirim
+const soCancel = buatSo('2026-01-07', 'Mata Bor 9mm', 3, 70000)
+S.cancelSalesOrder(soCancel.id)
+
+// Invoice cash belum lunas (cash tidak punya jatuh tempo)
+const soCash = buatSo('2026-01-08', 'Mata Bor 10mm', 2, 80000)
+const invCash = tagih(soCash, '2026-01-08', 'cash', '', kirim(soCash, '2026-01-08', 2))
+
+// Invoice tempo TANPA jatuh tempo (data lama/rusak)
+const soTanpaJt = buatSo('2026-01-09', 'Mata Bor 11mm', 2, 90000)
+const invTanpaJt = tagih(soTanpaJt, '2026-01-09', 'tempo', '', kirim(soTanpaJt, '2026-01-09', 2))
+
+// SO lunas penuh -> close
+const soLunas = buatSo('2026-01-10', 'Mata Bor 12mm', 1, 100000)
+const invLunas = tagih(soLunas, '2026-01-10', 'cash', '', kirim(soLunas, '2026-01-10', 1))
+S.recordReceivablePayment({ salesInvoiceId: invLunas.id, paidAt: '2026-01-10', amount: S.salesInvoiceSummary(invLunas).outstanding, method: 'cash' })
+ok(soLunas.status === 'close', 'fixture: soLunas sudah close')
+
+// Review Focus 1 — invoice cash belum lunas yang sudah ada surat tagihannya tetap muncul
+ok(w().ditagih.some((c) => c.id === invCash.id), 'invoice cash belum lunas muncul di Perlu Ditagih')
+S.createBillingLetter({ customerId: cust.id, issuedAt: '2026-01-10', invoiceIds: [invCash.id] })
+ok(w().ditagih.some((c) => c.id === invCash.id), 'tetap muncul walau surat tagihan sudah dibuat')
+
+// Review Focus 3 — tempo tanpa dueDate tidak dianggap telat
+ok(!w().nunggak.some((c) => c.id === invTanpaJt.id), 'tempo tanpa jatuh tempo tidak masuk Nunggak')
+ok(w().ditagih.some((c) => c.id === invTanpaJt.id), 'tempo tanpa jatuh tempo masuk Perlu Ditagih')
+
+// Assert terpenting: tidak ada pekerjaan yang hilang
+const belumLunas = S.salesInvoiceRows().filter((r) => r.status !== 'lunas')
+ok(belumLunas.length > 0, `fixture: ada ${belumLunas.length} invoice belum lunas untuk diuji`)
+ok(belumLunas.every((r) => w().ditagih.concat(w().nunggak).some((c) => c.id === r.id)),
+   'setiap invoice belum lunas muncul di Perlu Ditagih atau Nunggak')
+ok(!w().ditagih.some((a) => w().nunggak.some((b) => b.id === a.id)),
+   'Perlu Ditagih dan Nunggak tidak memuat invoice yang sama')
+
+// Satu SO di dua kolom pertama adalah perilaku YANG DIHARAPKAN
+ok(w().dikirim.some((c) => c.id === soSebagian.id) && w().diinvoice.some((c) => c.id === soSebagian.id),
+   'SO kirim-sebagian muncul di Perlu Dikirim dan Perlu Diinvoice sekaligus')
+
+// Review Focus 2 dan 5
+ok(!w().dikirim.some((c) => c.id === soCancel.id), 'SO cancel tidak muncul di papan')
+ok(!w().diinvoice.some((c) => c.id === soCancel.id), 'SO cancel tidak muncul di Perlu Diinvoice')
+ok(!w().diinvoice.some((c) => c.id === soLunas.id), 'SO yang sudah close tidak muncul di Perlu Diinvoice')
+ok(!w().ditagih.concat(w().nunggak).some((c) => c.id === invLunas.id), 'invoice lunas tidak muncul di papan')
+
+// Keterangan "sudah ditagih" terisi, tapi tidak menyaring
+ok(w().ditagih.find((c) => c.id === invCash.id).sudahDitagihSejak !== null, 'kartu invCash membawa keterangan sudah ditagih')
+ok(w().ditagih.find((c) => c.id === invTanpaJt.id).sudahDitagihSejak === null, 'invoice tanpa surat tagihan: keterangan null')
+
+// Urutan: paling mendesak di atas
+const telat = w().nunggak.map((c) => c.hariTelat)
+ok(telat.every((v, i) => i === 0 || telat[i - 1] >= v), 'Nunggak urut dari paling lama telat')

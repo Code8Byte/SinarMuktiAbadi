@@ -345,6 +345,12 @@ export function createBillingLetter(payload) {
   return { ok: true, row }
 }
 
+export function billingLettersOfInvoice(invoiceId) {
+  return db.billingLetters.filter((l) =>
+    (l.invoices || []).some((r) => r.salesInvoiceId === Number(invoiceId)),
+  )
+}
+
 export function deleteBillingLetter(id) {
   remove('billingLetters', id)
 }
