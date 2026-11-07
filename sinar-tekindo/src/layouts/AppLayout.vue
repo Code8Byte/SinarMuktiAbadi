@@ -1,0 +1,126 @@
+<script setup>
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useAuthStore } from '@/auth/authStore'
+import { company } from '@/config/company'
+import { buildMenu } from '@/navigation/menu'
+import ToastHost from '@/shared/components/ToastHost.vue'
+
+const auth = useAuthStore()
+const router = useRouter()
+const route = useRoute()
+
+const groups = computed(() => buildMenu(auth))
+const openGroup = ref(null)
+const mobileOpen = ref(false)
+
+watch(() => route.fullPath, () => {
+  openGroup.value = null
+  mobileOpen.value = false
+})
+
+function toggle(title) {
+  openGroup.value = openGroup.value === title ? null : title
+}
+
+function isActiveGroup(group) {
+  if (!group.items) return route.name === group.to?.name
+  return group.items.some((item) => route.name === item.to.name)
+}
+
+function logout() {
+  if (!confirm('Keluar dari aplikasi?')) return
+  auth.logout()
+  router.push({ name: 'login' })
+}
+</script>
+
+<template>
+  <div class="flex min-h-screen flex-col">
+    <header class="no-print sticky top-0 z-30 border-b border-slate-200 bg-white">
+      <div class="mx-auto flex max-w-[1240px] items-center justify-between gap-4 px-4 py-2.5">
+        <RouterLink :to="{ name: 'dashboard' }" class="min-w-0 shrink-0">
+          <div class="truncate text-base font-bold leading-tight text-slate-900">{{ company.title }}</div>
+          <div class="truncate text-xs text-slate-500">{{ company.tagline }}</div>
+        </RouterLink>
+
+        <nav class="relative hidden items-center gap-0.5 lg:flex">
+          <template v-for="group in groups" :key="group.title">
+            <RouterLink
+              v-if="!group.items"
+              :to="group.to"
+              class="rounded-md px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              :class="isActiveGroup(group) ? 'bg-brand-50 font-semibold !text-brand-600' : ''"
+            >
+              {{ group.title }}
+            </RouterLink>
+
+            <div v-else class="relative">
+              <button
+                class="rounded-md px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                :class="isActiveGroup(group) ? 'bg-brand-50 font-semibold !text-brand-600' : ''"
+                @click="toggle(group.title)"
+              >
+                {{ group.title }}
+              </button>
+
+              <div v-if="openGroup === group.title" class="absolute left-0 top-full z-40 mt-1 w-56 rounded-md border border-slate-200 bg-white py-1 shadow-md">
+                <RouterLink
+                  v-for="item in group.items" :key="item.label" :to="item.to"
+                  class="block px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
+                  active-class="bg-brand-50 font-semibold !text-brand-600"
+                >
+                  {{ item.label }}
+                </RouterLink>
+              </div>
+            </div>
+          </template>
+        </nav>
+
+        <div class="hidden shrink-0 items-center gap-2 lg:flex">
+          <span class="text-[13px] font-medium text-slate-700">{{ auth.user?.name }}</span>
+          <span class="border-l border-slate-200 pl-2 text-xs text-slate-500">{{ auth.roleLabel }}</span>
+          <button class="btn-secondary btn-sm ml-1" @click="logout">Keluar</button>
+        </div>
+
+        <button class="btn-secondary btn-sm lg:hidden" @click="mobileOpen = !mobileOpen">Menu</button>
+      </div>
+
+      <div v-if="mobileOpen" class="border-t border-slate-200 px-4 pb-4 pt-1 lg:hidden">
+        <div v-for="group in groups" :key="group.title" class="py-1">
+          <RouterLink v-if="!group.items" :to="group.to" class="block rounded-md px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">
+            {{ group.title }}
+          </RouterLink>
+          <template v-else>
+            <p class="px-3 pb-0.5 pt-1 text-xs font-semibold text-slate-500">{{ group.title }}</p>
+            <RouterLink
+              v-for="item in group.items" :key="item.label" :to="item.to"
+              class="block rounded-md px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
+              active-class="bg-brand-50 font-semibold !text-brand-600"
+            >
+              {{ item.label }}
+            </RouterLink>
+          </template>
+        </div>
+        <div class="mt-2 flex items-center justify-between border-t border-slate-200 pt-3">
+          <span class="text-[13px] text-slate-700">{{ auth.user?.name }} &middot; {{ auth.roleLabel }}</span>
+          <button class="btn-secondary btn-sm" @click="logout">Keluar</button>
+        </div>
+      </div>
+    </header>
+
+    <div v-if="openGroup" class="fixed inset-0 z-20" @click="openGroup = null" />
+
+    <main class="mx-auto w-full max-w-[1240px] flex-1 p-4">
+      <RouterView v-slot="{ Component }">
+        <component :is="Component" />
+      </RouterView>
+    </main>
+
+    <footer class="no-print border-t border-slate-200 bg-white py-3.5">
+      <div class="mx-auto max-w-[1240px] px-4 text-[13px] text-slate-500">&copy; {{ new Date().getFullYear() }} {{ company.title }}</div>
+    </footer>
+
+    <ToastHost />
+  </div>
+</template>
