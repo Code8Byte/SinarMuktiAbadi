@@ -1,9 +1,10 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import PageHeader from '@/shared/components/PageHeader.vue'
 import StatusBadge from '@/shared/components/StatusBadge.vue'
 import AppModal from '@/shared/components/AppModal.vue'
+import SoPipeline from './components/SoPipeline.vue'
 import SalesInvoiceFormModal from './components/SalesInvoiceFormModal.vue'
 import ReceivablePaymentModal from './components/ReceivablePaymentModal.vue'
 import { db, find } from '@/services/db'
@@ -93,7 +94,22 @@ function terimaBayar(inv) {
   payOpen.value = true
 }
 
+// Dipanggil dari kartu papan kerja: /penjualan/sales-order/1?aksi=sj
+// Query dibersihkan sesudahnya supaya refresh tidak membuka modal lagi.
+onMounted(() => {
+  const aksi = route.query.aksi
+  if (!aksi || !so.value) return
+  if (aksi === 'sj' && sisaTotal.value > 0) openSj()
+  if (aksi === 'nota' && belumDiinvoice.value.length) buatInvoice()
+  router.replace({ name: 'sales-order-detail', params: { id: route.params.id } })
+})
+
 const sisaTotal = computed(() => (so.value ? so.value.lines.reduce((a, l) => a + lineRemaining(l), 0) : 0))
+
+// Baris "Langkah berikutnya" hanya memuat aksi tingkat SO. Terima Bayar dan Surat
+// Tagihan milik satu invoice tertentu, jadi tetap di barisnya di tabel Invoice.
+const adaAksiKirim = computed(() => can('sj.manage') && sisaTotal.value > 0)
+const adaAksiInvoice = computed(() => can('invoice.create') && belumDiinvoice.value.length > 0)
 </script>
 
 <template>
@@ -104,12 +120,21 @@ const sisaTotal = computed(() => (so.value ? so.value.lines.reduce((a, l) => a +
         <RouterLink class="btn-secondary" :to="{ name: 'sales-orders' }">Kembali</RouterLink>
         <RouterLink v-if="can('so.edit') && so.status === 'open' && !billing.invoiceCount" class="btn-secondary" :to="{ name: 'sales-order-edit', params: { id: so.id } }">Ubah</RouterLink>
         <button v-if="can('so.cancel') && so.status === 'open' && !deliveries.length" class="btn-secondary text-rose-600" @click="batalkan">Batalkan</button>
-        <button v-if="can('sj.manage') && so.status !== 'cancel' && sisaTotal > 0" class="btn-secondary" @click="openSj">1. Buat Surat Jalan</button>
-        <button v-if="can('invoice.create') && so.status !== 'cancel'" class="btn-primary" :disabled="!belumDiinvoice.length" @click="buatInvoice">2. Buat Invoice ({{ belumDiinvoice.length }} SJ)</button>
       </template>
     </PageHeader>
 
-    <div class="grid gap-6 lg:grid-cols-3">
+    <SoPipeline :so="so" />
+
+    <div
+      v-if="so.status !== 'cancel' && (adaAksiKirim || adaAksiInvoice)"
+      class="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-5 py-3"
+    >
+      <span class="text-sm font-semibold text-slate-700">Langkah berikutnya:</span>
+      <button v-if="adaAksiKirim" class="btn-secondary btn-sm" @click="openSj">Kirim sisa barang ({{ sisaTotal }})</button>
+      <button v-if="adaAksiInvoice" class="btn-primary btn-sm" @click="buatInvoice">Invoice {{ belumDiinvoice.length }} surat jalan</button>
+    </div>
+
+    <div class="mt-6 grid gap-6 lg:grid-cols-3">
       <div class="card-pad lg:col-span-2">
         <h2 class="mb-4 text-sm font-semibold text-slate-800">Informasi Order</h2>
         <dl class="grid gap-4 text-sm sm:grid-cols-2">
@@ -131,10 +156,7 @@ const sisaTotal = computed(() => (so.value ? so.value.lines.reduce((a, l) => a +
           <div class="flex justify-between"><span class="text-slate-500">Sudah ditagih</span><span>{{ rupiah(billing.ditagih) }} ({{ billing.invoiceCount }} invoice)</span></div>
           <div class="flex justify-between"><span class="text-slate-500">Sisa tagihan</span><span :class="billing.sisa ? 'font-semibold text-rose-600' : 'text-emerald-600'">{{ rupiah(billing.sisa) }}</span></div>
         </div>
-        <p class="mt-3 text-xs text-slate-500">
-          SO baru jadi <b>Close</b> kalau barang terkirim penuh, sudah diinvoice semua, dan invoice-nya sudah dibayar lunas.
-          Surat jalan lengkap saja belum membuat SO close.
-        </p>
+
       </div>
     </div>
 
@@ -212,12 +234,12 @@ const sisaTotal = computed(() => (so.value ? so.value.lines.reduce((a, l) => a +
                     class="btn-secondary btn-sm"
                     :disabled="salesInvoiceSummary(inv).outstanding <= 0"
                     @click="terimaBayar(inv)"
-                  >3. Terima Bayar</button>
+                  >Terima Bayar</button>
                   <button v-if="can('invoice.edit')" class="btn-ghost btn-sm" @click="ubahInvoice(inv)">Ubah</button>
                 </div>
               </td>
             </tr>
-            <tr v-if="!invoices.length"><td colspan="7" class="py-10 text-center text-slate-400">Belum ada invoice. Buat surat jalan dulu, lalu tekan "Buat Invoice" di atas.</td></tr>
+            <tr v-if="!invoices.length"><td colspan="7" class="py-10 text-center text-slate-400">Belum ada invoice untuk SO ini.</td></tr>
           </tbody>
         </table>
       </div>
