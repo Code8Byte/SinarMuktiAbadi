@@ -130,3 +130,14 @@ ok(w().ditagih.find((c) => c.id === invTanpaJt.id).sudahDitagihSejak === null, '
 // Urutan: paling mendesak di atas
 const telat = w().nunggak.map((c) => c.hariTelat)
 ok(telat.every((v, i) => i === 0 || telat[i - 1] >= v), 'Nunggak urut dari paling lama telat')
+
+/* ---------------- Status faktur pajak ---------------- */
+// Daftar status sah berbeda per perusahaan: SMA ['sudah','belum'], ST ['tanpa'].
+const statusSah = features.fakturStatuses[0]
+const barisInv = () => db.salesInvoices.find((r) => r.id === inv.row.id)
+const sebelumTotal = barisInv().total
+ok(S.setFakturStatus(inv.row.id, statusSah).ok, `faktur ditandai "${statusSah}"`)
+ok(barisInv().fakturStatus === statusSah, 'status faktur tersimpan')
+ok(barisInv().total === sebelumTotal, 'total invoice tidak berubah saat menandai faktur')
+ok(!S.setFakturStatus(inv.row.id, 'ngawur').ok, 'status faktur di luar daftar ditolak')
+ok(barisInv().fakturStatus === statusSah, 'status faktur tidak berubah setelah penolakan')

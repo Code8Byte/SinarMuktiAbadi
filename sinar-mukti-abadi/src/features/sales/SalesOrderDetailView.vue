@@ -11,10 +11,11 @@ import { db, find } from '@/services/db'
 import {
   customerOf, soTotal, lineRemaining, deliveryNotesOfSo,
   createDeliveryNote, deleteDeliveryNote, deliveryNoteValue, cancelSalesOrder,
-  soBilling, salesInvoicesOfSo, uninvoicedDeliveryNotes, salesInvoiceSummary,
+  soBilling, salesInvoicesOfSo, uninvoicedDeliveryNotes, salesInvoiceSummary, setFakturStatus,
 } from '@/services/sales'
 import { tahapLabel } from '@/services/numbering'
 import { rupiah, tanggal, today } from '@/shared/utils/format'
+import { features } from '@/config/company'
 import { useToast } from '@/shared/composables/useToast'
 import { usePermission } from '@/shared/composables/usePermission'
 
@@ -87,6 +88,12 @@ function buatInvoice() {
 function ubahInvoice(inv) {
   invEditingId.value = inv.id
   invOpen.value = true
+}
+
+function toggleFaktur(inv) {
+  const next = inv.fakturStatus === 'sudah' ? 'belum' : 'sudah'
+  const res = setFakturStatus(inv.id, next)
+  res.ok ? toast.success(`Faktur pajak ${inv.invoiceNo}: ${next}.`) : toast.error(res.message)
 }
 
 function terimaBayar(inv) {
@@ -217,7 +224,7 @@ const adaAksiInvoice = computed(() => can('invoice.create') && belumDiinvoice.va
       </div>
       <div class="table-wrap">
         <table class="tbl">
-          <thead><tr><th>No. Invoice</th><th>Tanggal</th><th>Jatuh Tempo</th><th class="text-right">Total</th><th class="text-right">Sisa</th><th>Status</th><th></th></tr></thead>
+          <thead><tr><th>No. Invoice</th><th>Tanggal</th><th>Jatuh Tempo</th><th class="text-right">Total</th><th class="text-right">Sisa</th><th>Status</th><th v-if="features.ppn">Faktur</th><th></th></tr></thead>
           <tbody>
             <tr v-for="inv in invoices" :key="inv.id">
               <td><RouterLink class="font-medium text-brand-600 hover:underline" :to="{ name: 'sales-invoice-detail', params: { id: inv.id } }">{{ inv.invoiceNo }}</RouterLink></td>
@@ -226,6 +233,17 @@ const adaAksiInvoice = computed(() => can('invoice.create') && belumDiinvoice.va
               <td class="text-right">{{ rupiah(inv.total) }}</td>
               <td class="text-right">{{ rupiah(salesInvoiceSummary(inv).outstanding) }}</td>
               <td><StatusBadge :status="salesInvoiceSummary(inv).status" /></td>
+              <td v-if="features.ppn">
+                <button
+                  v-if="can('invoice.edit')"
+                  class="btn-ghost btn-sm !px-1.5"
+                  :title="'Klik untuk menandai ' + (inv.fakturStatus === 'sudah' ? 'belum' : 'sudah') + ' faktur'"
+                  @click="toggleFaktur(inv)"
+                >
+                  <StatusBadge :status="inv.fakturStatus === 'belum' ? 'belum_faktur' : inv.fakturStatus" />
+                </button>
+                <StatusBadge v-else :status="inv.fakturStatus === 'belum' ? 'belum_faktur' : inv.fakturStatus" />
+              </td>
               <td class="text-right">
                 <div class="flex justify-end gap-1">
                   <RouterLink class="btn-ghost btn-sm" :to="{ name: 'sales-invoice-detail', params: { id: inv.id } }">Buka / Cetak</RouterLink>
@@ -239,7 +257,7 @@ const adaAksiInvoice = computed(() => can('invoice.create') && belumDiinvoice.va
                 </div>
               </td>
             </tr>
-            <tr v-if="!invoices.length"><td colspan="7" class="py-10 text-center text-slate-400">Belum ada invoice untuk SO ini.</td></tr>
+            <tr v-if="!invoices.length"><td :colspan="features.ppn ? 8 : 7" class="py-10 text-center text-slate-400">Belum ada invoice untuk SO ini.</td></tr>
           </tbody>
         </table>
       </div>

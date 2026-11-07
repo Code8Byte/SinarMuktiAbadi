@@ -240,6 +240,18 @@ export function deleteSalesInvoice(id) {
   return { ok: true }
 }
 
+// Mutator tersendiri: saveSalesInvoice menghitung ulang total dari surat jalannya,
+// dan itu berlebihan hanya untuk mengubah satu penanda. Jangan sentuh dpp/ppn/total.
+export function setFakturStatus(invoiceId, status) {
+  const invoice = find('salesInvoices', invoiceId)
+  if (!invoice) return { ok: false, message: 'Invoice tidak ditemukan.' }
+  if (!features.fakturStatuses.includes(status)) {
+    return { ok: false, message: `Status faktur "${status}" tidak dikenal.` }
+  }
+  update('salesInvoices', invoiceId, { fakturStatus: status })
+  return { ok: true }
+}
+
 export function receivablePaymentsOf(invoiceId) {
   return db.receivablePayments.filter((p) => p.salesInvoiceId === Number(invoiceId))
 }
