@@ -1,14 +1,17 @@
 <script setup>
 import { ref, watch } from 'vue'
 import AppModal from '@/shared/components/AppModal.vue'
-import { recordReceivablePayment, salesInvoiceSummary } from '@/services/sales'
+import { recordReceivablePayment, recordPaymentAcrossSo, salesInvoiceSummary, soBilling } from '@/services/sales'
 import { rupiah, today } from '@/shared/utils/format'
 import { kecilkanGambar } from '@/shared/utils/image'
 import { useToast } from '@/shared/composables/useToast'
 
+// Dua mode: satu invoice, atau satu SO utuh. Mode SO dipakai saat customer bayar
+// lebih awal / melunasi beberapa cicilan sekaligus dengan satu transferan.
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
   invoice: { type: Object, default: null },
+  so: { type: Object, default: null },
 })
 const emit = defineEmits(['update:modelValue', 'saved'])
 const toast = useToast()
@@ -19,10 +22,10 @@ const buktiError = ref('')
 const buktiNama = ref('')
 
 watch(
-  () => [props.modelValue, props.invoice?.id],
+  () => [props.modelValue, props.invoice?.id, props.so?.id],
   () => {
-    if (!props.modelValue || !props.invoice) return
-    sisa.value = salesInvoiceSummary(props.invoice).outstanding
+    if (!props.modelValue || !(props.invoice || props.so)) return
+    sisa.value = props.so ? soBilling(props.so).sisa : salesInvoiceSummary(props.invoice).outstanding
     form.value = { paidAt: today(), amount: sisa.value, method: 'transfer', note: '', bukti: '' }
     buktiError.value = ''
     buktiNama.value = ''
@@ -54,14 +57,20 @@ function hapusBukti() {
 }
 
 function submit() {
-  const res = recordReceivablePayment({
+  const data = {
     ...form.value,
     bukti: form.value.method === 'transfer' ? form.value.bukti : '',
-    salesInvoiceId: props.invoice.id,
     amount: Number(form.value.amount),
-  })
+  }
+  const res = props.so
+    ? recordPaymentAcrossSo(props.so.id, data)
+    : recordReceivablePayment({ ...data, salesInvoiceId: props.invoice.id })
   if (!res.ok) return toast.error(res.message)
-  toast.success('Pembayaran piutang dicatat.')
+  toast.success(
+    res.alokasi?.length > 1
+      ? `Pembayaran dicatat dan dibagi ke ${res.alokasi.length} tagihan.`
+      : 'Pembayaran piutang dicatat.',
+  )
   emit('update:modelValue', false)
   emit('saved')
 }
@@ -70,7 +79,7 @@ function submit() {
 <template>
   <AppModal
     :model-value="modelValue"
-    :title="'Terima Pembayaran ' + (invoice?.invoiceNo || '')"
+    :title="so ? 'Terima Pembayaran SO ' + so.soNo : 'Terima Pembayaran ' + (invoice?.invoiceNo || '')"
     size="sm"
     @update:model-value="emit('update:modelValue', $event)"
   >
@@ -82,6 +91,10 @@ function submit() {
       <div>
         <label class="label">Jumlah (sisa {{ rupiah(sisa) }})</label>
         <input v-model.number="form.amount" class="input" type="number" min="0" step="1" />
+        <p v-if="so" class="mt-1 text-xs text-slate-500">
+          Dialokasikan otomatis ke tagihan yang jatuh temponya paling dekat lebih dulu,
+          jadi bisa dipakai untuk melunasi beberapa cicilan sekaligus.
+        </p>
       </div>
       <div>
         <label class="label">Metode</label>

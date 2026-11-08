@@ -30,6 +30,14 @@ const FAKTUR_LABEL = { sudah: 'Sudah Faktur', belum: 'Belum Faktur', tanpa: 'Tan
 
 const lines = computed(() => {
   if (!invoice.value || !so.value) return []
+  // Tagihan DP/cicilan terbit dari jadwal, bukan dari surat jalan: tidak ada barang
+  // yang bisa dirinci, jadi dicetak sebagai satu baris keterangan.
+  if (invoice.value.scheduleKind) {
+    return [{
+      description: invoice.value.scheduleLabel || 'Tagihan sesuai kesepakatan',
+      unit: '', qty: 1, unitPrice: invoice.value.dpp,
+    }]
+  }
   const map = new Map()
   invoice.value.deliveryNoteIds.forEach((sjId) => {
     const sj = find('deliveryNotes', sjId)

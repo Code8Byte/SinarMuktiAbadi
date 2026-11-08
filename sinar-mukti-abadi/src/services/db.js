@@ -3,7 +3,7 @@ import { company } from '@/config/company'
 import { buildSeed } from './seed'
 import { pushToast } from '@/shared/composables/useToast'
 
-const STORAGE_KEY = `erp.${company.code}.v4`
+const STORAGE_KEY = `erp.${company.code}.v5`
 
 const COLLECTIONS = [
   'users',

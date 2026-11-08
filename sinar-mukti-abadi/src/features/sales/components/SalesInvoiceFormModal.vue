@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import AppModal from '@/shared/components/AppModal.vue'
 import { db, find } from '@/services/db'
 import {
-  saveSalesInvoice, uninvoicedDeliveryNotes, deliveryNoteValue, customerOf, computeTotals,
+  saveSalesInvoice, uninvoicedDeliveryNotes, deliveryNoteValue, customerOf, computeTotals, soTerms,
 } from '@/services/sales'
 import { features } from '@/config/company'
 import { tahapLabel } from '@/services/numbering'
@@ -66,6 +66,12 @@ watch(
 
 const soLocked = computed(() => Boolean(props.soId) || Boolean(props.invoiceId))
 
+// Jenis bayar & jatuh tempo tidak ditanyakan lagi: sudah disepakati di SO.
+const terms = computed(() => {
+  const so = find('salesOrders', form.value.salesOrderId)
+  return so?.paymentTerm ? soTerms(so) : null
+})
+
 const availableSj = computed(() => {
   if (!form.value.salesOrderId) return []
   const current = props.invoiceId ? find('salesInvoices', props.invoiceId)?.deliveryNoteIds || [] : []
@@ -93,7 +99,6 @@ function submit() {
   const f = form.value
   if (!f.salesOrderId) return toast.error('Pilih sales order.')
   if (!f.deliveryNoteIds.length) return toast.error('Pilih minimal satu surat jalan.')
-  if (f.paymentType === 'tempo' && !f.dueDate) return toast.error('Invoice tempo wajib punya jatuh tempo.')
   const res = saveSalesInvoice(
     { ...f, salesOrderId: Number(f.salesOrderId), customerId: Number(f.customerId) },
     props.invoiceId,
@@ -136,17 +141,27 @@ function submit() {
           <label class="label">No. Faktur (opsional)</label>
           <input v-model.trim="form.fakturNo" class="input" placeholder="Kosong = sama dengan No. SO" />
         </div>
-        <div>
-          <label class="label">Jenis Pembayaran</label>
-          <select v-model="form.paymentType" class="input">
-            <option value="cash">Cash</option>
-            <option value="tempo">Tempo</option>
-          </select>
+        <div v-if="terms" class="sm:col-span-2">
+          <label class="label">Kesepakatan Bayar (dari SO)</label>
+          <p class="rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-700">
+            {{ terms.label }}
+            <template v-if="terms.kind === 'tempo'"> &middot; jatuh tempo {{ terms.tempoDays }} hari setelah invoice</template>
+            <template v-if="terms.kind === 'full'"> &middot; tanpa jatuh tempo</template>
+          </p>
         </div>
-        <div>
-          <label class="label">Jatuh Tempo</label>
-          <input v-model="form.dueDate" class="input" type="date" :disabled="form.paymentType === 'cash'" />
-        </div>
+        <template v-else>
+          <div>
+            <label class="label">Jenis Pembayaran</label>
+            <select v-model="form.paymentType" class="input">
+              <option value="cash">Cash</option>
+              <option value="tempo">Tempo</option>
+            </select>
+          </div>
+          <div>
+            <label class="label">Jatuh Tempo</label>
+            <input v-model="form.dueDate" class="input" type="date" :disabled="form.paymentType === 'cash'" />
+          </div>
+        </template>
         <p v-if="features.ppn" class="flex items-end pb-2 text-sm text-slate-500">
           PPN 11% dikenakan otomatis.
         </p>

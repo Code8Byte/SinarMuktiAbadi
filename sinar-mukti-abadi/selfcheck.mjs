@@ -180,3 +180,136 @@ if (invLain) {
 } else {
   ok(true, '(tidak ada invoice kedua pada customer itu untuk diuji)')
 }
+
+/* ---------------- Kesepakatan bayar di SO: DP / Tempo / Full Payment ---------------- */
+// Aturannya: cicilan lebih dari satu, atau ada DP -> invoice lahir dari JADWAL.
+// Selain itu (Full Payment, atau Tempo sekali bayar) -> invoice tetap lahir dari
+// surat jalan seperti sebelumnya.
+const soBayar = (term, extra, harga = 10000000) =>
+  S.saveSalesOrder({
+    customerId: cust.id, orderDate: '2026-04-01', poNo: '', note: '',
+    paymentTerm: term, ...extra,
+    lines: [{ description: 'Mesin produksi', unit: 'unit', qty: 1, unitPrice: harga }],
+  })
+
+ok(!soBayar('dp', { dpAmount: 0, cicilanCount: 3, tempoDays: 30 }).ok, 'DP tanpa nominal ditolak')
+ok(!soBayar('dp', { dpAmount: 12000000, cicilanCount: 3, tempoDays: 30 }).ok, 'DP melebihi nilai SO ditolak')
+ok(!soBayar('dp', { dpAmount: 3000000, cicilanCount: 0, tempoDays: 30 }).ok, 'DP tanpa jumlah cicilan ditolak')
+ok(!soBayar('tempo', { tempoDays: 0, cicilanCount: 1 }).ok, 'Tempo tanpa jumlah hari ditolak')
+ok(!soBayar('tempo', { tempoDays: 30, cicilanCount: 0 }).ok, 'Tempo tanpa jumlah cicilan ditolak')
+ok(soBayar('full', {}).ok, 'Full Payment tidak perlu isian tambahan')
+
+// Full Payment: invoice dari surat jalan, tanpa jatuh tempo
+const soFull = soBayar('full', {}).row
+const invFull = S.saveSalesInvoice({
+  customerId: cust.id, salesOrderId: soFull.id, invoiceDate: '2026-04-02',
+  deliveryNoteIds: [kirim(soFull, '2026-04-02', 1).id],
+}).row
+ok(invFull.paymentType === 'cash' && !invFull.dueDate, 'Full Payment: invoice tanpa jatuh tempo, terms ikut SO')
+
+// Tempo sekali bayar: tetap dari surat jalan, jatuh tempo diturunkan dari SO
+const soTempo = soBayar('tempo', { tempoDays: 45, cicilanCount: 1 }).row
+const invTempo = S.saveSalesInvoice({
+  customerId: cust.id, salesOrderId: soTempo.id, invoiceDate: '2026-04-02',
+  deliveryNoteIds: [kirim(soTempo, '2026-04-02', 1).id],
+}).row
+ok(invTempo.paymentType === 'tempo', 'Tempo: invoice bertipe tempo')
+ok(invTempo.dueDate === '2026-05-17', `Tempo 45 hari dari 2026-04-02 -> ${invTempo.dueDate}`)
+ok(!S.terbitkanJadwalTagihan(soTempo.id, { invoiceDate: '2026-04-03' }).ok, 'Tempo sekali bayar tidak punya jadwal')
+
+// Tempo BERCICILAN: dari jadwal, tanpa DP
+const soTempoCicil = soBayar('tempo', { tempoDays: 30, cicilanCount: 4 }, 8000000).row
+const jt = S.terbitkanJadwalTagihan(soTempoCicil.id, { invoiceDate: '2026-04-02' })
+ok(jt.ok && jt.rows.length === 4, `Tempo 4x cicilan -> ${jt.rows.length} invoice, tanpa tagihan DP`)
+ok(jt.rows.every((r) => r.scheduleKind === 'cicilan'), 'semua invoice tempo bercicilan bertanda cicilan')
+ok(jt.rows.reduce((a, r) => a + r.dpp, 0) === 8000000, `jumlah cicilan (pra-PPN) = nilai SO (${jt.rows.reduce((a, r) => a + r.dpp, 0)})`)
+ok(jt.rows[0].dueDate === '2026-05-02' && jt.rows[3].dueDate === '2026-07-31',
+   `cicilan tempo berjarak 30 hari: ${jt.rows.map((r) => r.dueDate).join(' | ')}`)
+
+// DP: satu tagihan DP + N cicilan, dari jadwal, tanpa perlu surat jalan
+const soDp = soBayar('dp', { dpAmount: 3000000, cicilanCount: 3, tempoDays: 30 }).row
+const jadwal = S.terbitkanJadwalTagihan(soDp.id, { invoiceDate: '2026-04-02' })
+ok(jadwal.ok, 'jadwal DP terbit tanpa surat jalan')
+ok(jadwal.rows.length === 4, `1 tagihan DP + 3 cicilan = ${jadwal.rows.length} invoice`)
+ok(jadwal.rows[0].dpp === 3000000, `tagihan DP pra-PPN = nominal DP (${jadwal.rows[0].dpp})`)
+ok(jadwal.rows[0].total === 3000000 + (features.ppn ? 330000 : 0), `tagihan DP + PPN = ${jadwal.rows[0].total}`)
+const sisaCicilan = jadwal.rows.slice(1).reduce((a, r) => a + r.dpp, 0)
+ok(sisaCicilan === 10000000 - 3000000, `jumlah cicilan = sisa setelah DP (${sisaCicilan})`)
+ok(jadwal.rows[1].dueDate === '2026-05-02' && jadwal.rows[3].dueDate === '2026-07-01',
+   `cicilan berjarak 30 hari: ${jadwal.rows.map((r) => r.dueDate).join(' | ')}`)
+const noJadwal = jadwal.rows.map((r) => r.invoiceNo.split('/')[0])
+ok(new Set(noJadwal).size === 4, `nomor invoice tidak kembar: ${noJadwal.join(', ')}`)
+ok(jadwal.rows[0].scheduleKind === 'dp' && jadwal.rows[1].scheduleKind === 'cicilan', 'tiap invoice ditandai DP atau cicilan')
+ok(/DP/.test(jadwal.rows[0].scheduleLabel) && /1\s*\/\s*3/.test(jadwal.rows[1].scheduleLabel),
+   `keterangan terbaca: "${jadwal.rows[0].scheduleLabel}" / "${jadwal.rows[1].scheduleLabel}"`)
+ok(!S.terbitkanJadwalTagihan(soDp.id, { invoiceDate: '2026-04-03' }).ok, 'jadwal tidak bisa diterbitkan dua kali')
+
+// Pembulatan: tidak boleh ada rupiah yang hilang atau berlebih
+const soGanjil = soBayar('dp', { dpAmount: 1000000, cicilanCount: 3, tempoDays: 30 }, 10000000).row
+const jg = S.terbitkanJadwalTagihan(soGanjil.id, { invoiceDate: '2026-04-02' })
+ok(jg.rows.reduce((a, r) => a + r.dpp, 0) === 10000000,
+   `pembagian tidak ganjil: jadwal pra-PPN = nilai SO (${jg.rows.reduce((a, r) => a + r.dpp, 0)})`)
+
+// Lunasi seluruh jadwal; barang BELUM dikirim, jadi SO belum boleh Close.
+jadwal.rows.forEach((r) => S.recordReceivablePayment({ salesInvoiceId: r.id, paidAt: '2026-04-05', amount: S.salesInvoiceSummary(r).outstanding, method: 'transfer' }))
+ok(soDp.status === 'open', 'jadwal lunas tapi barang belum dikirim -> SO masih open')
+ok(W.worklist().dikirim.some((c) => c.id === soDp.id), 'SO berjadwal yang belum dikirim tetap muncul di Perlu Dikirim')
+ok(!W.worklist().ditagih.concat(W.worklist().nunggak).some((c) => c.salesOrderId === soDp.id), 'jadwal lunas: tidak ada lagi tagihan tersisa')
+
+// Kirim barangnya -> baru Close
+kirim(soDp, '2026-04-10', 1)
+ok(soDp.status === 'close', 'jadwal lunas + barang terkirim -> SO close')
+ok(!W.worklist().diinvoice.some((c) => c.id === soDp.id),
+   'surat jalan SO berjadwal TIDAK nyangkut di Perlu Diinvoice (ditagih dari jadwal, bukan dari surat jalan)')
+
+/* ---------------- Bayar lebih awal / sekaligus ---------------- */
+// Customer bisa bayar sebelum jatuh tempo, dan bisa melunasi beberapa cicilan
+// sekaligus dengan satu transferan. Tanpa ini admin harus mencatat per invoice
+// dan nominal penuh akan ditolak karena "melebihi sisa" tiap invoice.
+const soAwal = soBayar('dp', { dpAmount: 2000000, cicilanCount: 3, tempoDays: 30 }, 8000000).row
+const ja = S.terbitkanJadwalTagihan(soAwal.id, { invoiceDate: '2026-05-01' })
+ok(ja.ok && ja.rows.length === 4, 'fixture: jadwal 1 DP + 3 cicilan')
+
+const totalJadwal = ja.rows.reduce((a, r) => a + r.total, 0)
+// Satu invoice saja tidak bisa menampung nominal sebesar itu
+ok(!S.recordReceivablePayment({ salesInvoiceId: ja.rows[0].id, paidAt: '2026-05-02', amount: totalJadwal, method: 'transfer' }).ok,
+   'satu invoice menolak nominal sebesar seluruh jadwal (memang begitu)')
+
+// Bayar sebagian lintas invoice: DP penuh + separuh cicilan pertama
+const sebagian = ja.rows[0].total + Math.round(ja.rows[1].total / 2)
+const r1 = S.recordPaymentAcrossSo(soAwal.id, { paidAt: '2026-05-02', amount: sebagian, method: 'transfer', note: 'bayar awal' })
+ok(r1.ok, 'satu pembayaran dialokasikan lintas invoice')
+ok(r1.alokasi.length === 2, `dialokasikan ke ${r1.alokasi?.length} invoice, urut jatuh tempo terdekat`)
+ok(S.salesInvoiceSummary(ja.rows[0]).status === 'lunas', 'tagihan DP jadi lunas')
+ok(S.salesInvoiceSummary(ja.rows[1]).status === 'dp', 'cicilan pertama jadi sebagian')
+ok(S.salesInvoiceSummary(ja.rows[3]).status === 'belum', 'cicilan terakhir belum tersentuh')
+
+// Lunasi seluruh sisanya sekaligus, jauh sebelum jatuh tempo
+const sisaSo = S.soBilling(soAwal).sisa
+const r2 = S.recordPaymentAcrossSo(soAwal.id, { paidAt: '2026-05-03', amount: sisaSo, method: 'transfer' })
+ok(r2.ok, `pelunasan lebih awal sebesar sisa SO (${sisaSo}) diterima`)
+ok(S.soBilling(soAwal).sisa === 0, 'tidak ada sisa tagihan lagi')
+ok(ja.rows.every((r) => S.salesInvoiceSummary(r).status === 'lunas'), 'keempat invoice lunas')
+ok(!S.recordPaymentAcrossSo(soAwal.id, { paidAt: '2026-05-04', amount: 1, method: 'transfer' }).ok,
+   'tidak bisa bayar lagi kalau sudah tidak ada sisa')
+ok(!S.recordPaymentAcrossSo(soAwal.id, { paidAt: '2026-05-04', amount: 0, method: 'transfer' }).ok, 'nominal nol ditolak')
+
+// Kelebihan bayar tidak boleh diterima diam-diam
+const soLebih = soBayar('tempo', { tempoDays: 30, cicilanCount: 2 }, 4000000).row
+const jl = S.terbitkanJadwalTagihan(soLebih.id, { invoiceDate: '2026-05-01' })
+const lebih = jl.rows.reduce((a, r) => a + r.total, 0) + 1
+ok(!S.recordPaymentAcrossSo(soLebih.id, { paidAt: '2026-05-02', amount: lebih, method: 'transfer' }).ok,
+   'nominal melebihi total sisa SO ditolak, bukan diterima lalu hilang')
+
+/* ---------------- Data contoh tetap sehat ---------------- */
+const { buildSeed } = await import('./src/services/seed.js')
+const benih = buildSeed()
+const jadwalBenih = benih.salesInvoices.filter((i) => i.scheduleKind)
+ok(jadwalBenih.length > 0, `data contoh memuat ${jadwalBenih.length} invoice berjadwal`)
+ok(jadwalBenih.every((i) => i.dpp > 0 && i.total > 0), 'tidak ada invoice berjadwal bernilai nol atau negatif')
+benih.salesOrders.filter((so) => so.paymentTerm === 'dp').forEach((so) => {
+  const nilai = so.lines.reduce((a, l) => a + l.qty * l.unitPrice, 0)
+  ok(so.dpAmount > 0 && so.dpAmount < nilai, `SO ${so.soNo}: DP ${so.dpAmount} wajar terhadap nilai ${nilai}`)
+  const punya = benih.salesInvoices.filter((i) => i.salesOrderId === so.id)
+  ok(punya.reduce((a, i) => a + i.dpp, 0) === nilai, `SO ${so.soNo}: jumlah jadwal (pra-PPN) = nilai SO`)
+})

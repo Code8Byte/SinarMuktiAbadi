@@ -93,15 +93,16 @@ export function buildSeed() {
   // soLunas: lunas penuh                        -> Close, tidak di papan
   // soCancel: dibatalkan                        -> tidak di papan
   const RESEP = [
-    { jenis: 'baru', cust: 1, umur: -2, baris: [[0, 4], [1, 4], [2, 2]] },
-    { jenis: 'baru', cust: 4, umur: -1, baris: [[10, 6], [11, 10]] },
+    { jenis: 'baru', cust: 1, umur: -2, term: ['tempo', 30, 1], baris: [[0, 4], [1, 4], [2, 2]] },
+    { jenis: 'jadwalDp', cust: 4, umur: -1, term: ['dp', 30, 3, 0.3], baris: [[10, 6], [11, 10]] },
+    { jenis: 'jadwalTempo', cust: 6, umur: -4, term: ['tempo', 30, 4], baris: [[12, 20]] },
     { jenis: 'sebagian', cust: 1, umur: -12, baris: [[0, 6, 2], [1, 6, 2], [2, 4, 0]] },
     { jenis: 'sebagian', cust: 5, umur: -9, baris: [[12, 20, 8], [13, 10, 0]] },
     { jenis: 'siapTagih', cust: 3, umur: -7, baris: [[3, 4], [4, 4]] },
     { jenis: 'siapTagih', cust: 7, umur: -5, baris: [[5, 2], [6, 2], [7, 2]] },
     { jenis: 'tempo', cust: 2, umur: -20, tempo: 30, baris: [[8, 5], [9, 5]] },
     { jenis: 'tempo', cust: 6, umur: -14, tempo: 45, baris: [[10, 4], [12, 12]] },
-    { jenis: 'cash', cust: 4, umur: -6, baris: [[13, 6]] },
+    { jenis: 'cash', cust: 4, umur: -6, term: ['full', 0, 1], baris: [[13, 6]] },
     { jenis: 'cash', cust: 7, umur: -3, baris: [[2, 3], [3, 3]] },
     { jenis: 'telat', cust: 2, umur: -75, tempo: 30, baris: [[0, 10], [1, 10]] },
     { jenis: 'telat', cust: 8, umur: -120, tempo: 30, baris: [[11, 15]] },
@@ -120,12 +121,53 @@ export function buildSeed() {
     const lines = r.baris.map(([idx, qty, terkirim], k) =>
       line(k + 1, idx, qty, r.jenis === 'baru' || r.jenis === 'cancel' ? 0 : penuh ? qty : (terkirim ?? 0)),
     )
+    const [tKind, tHari, tKali, tDpPorsi] = r.term || (r.tempo ? ['tempo', r.tempo, 1] : ['full', 0, 1])
+    const nilaiSo = lines.reduce((a, l) => a + l.qty * l.unitPrice, 0)
+    // Porsi, bukan nominal tetap: nominal tetap bisa melampaui nilai SO.
+    const tDp = tKind === 'dp' ? Math.round(nilaiSo * (tDpPorsi || 0.3) / 1000) * 1000 : 0
     const so = {
       id: soId, soNo: String(soId).padStart(3, '0'), soSeq: soId, customerId: r.cust,
       orderDate: tglSo, status: r.jenis === 'cancel' ? 'cancel' : r.jenis === 'lunas' ? 'close' : 'open',
       poNo: i % 3 === 0 ? `PO-${1200 + i}` : '', note: '', lines,
+      paymentTerm: tKind, tempoDays: tHari, cicilanCount: tKali, dpAmount: tDp || 0,
     }
     salesOrders.push(so)
+
+    // SO berjadwal: tagihannya terbit dari kesepakatan, bukan dari surat jalan.
+    if (r.jenis === 'jadwalDp' || r.jenis === 'jadwalTempo') {
+      const nilai = nilaiSo
+      const dpNom = tKind === 'dp' ? tDp : 0
+      const dasar = Math.floor((nilai - dpNom) / tKali)
+      const bagian = []
+      if (dpNom) bagian.push({ kind: 'dp', label: `DP atas SO ${so.soNo}`, nilai: dpNom, hari: 0 })
+      for (let k = 0; k < tKali; k += 1) {
+        bagian.push({
+          kind: 'cicilan',
+          label: `Cicilan ${k + 1} / ${tKali} atas SO ${so.soNo}`,
+          nilai: k === 0 ? dasar + (nilai - dpNom - dasar * tKali) : dasar,
+          hari: tHari * (k + 1),
+        })
+      }
+      bagian.forEach((b, k) => {
+        const ppnB = features.ppn ? Math.round(b.nilai * 0.11) : 0
+        salesInvoices.push({
+          id: ++invId, invoiceNo: docNumber(soId, 'NS', tglSo, k ? String.fromCharCode(65 + k) : ''),
+          customerId: r.cust, salesOrderId: soId, invoiceDate: tglSo,
+          fakturStatus: features.ppn ? 'belum' : 'tanpa', fakturNo: '',
+          paymentType: b.hari > 0 ? 'tempo' : 'cash',
+          dueDate: b.hari > 0 ? d(r.umur + b.hari) : '',
+          deliveryNoteIds: [], scheduleKind: b.kind, scheduleLabel: b.label,
+          ppnEnabled: features.ppn, dpp: b.nilai, ppn: ppnB, total: b.nilai + ppnB, note: '',
+        })
+      })
+      // DP-nya sudah dibayar, cicilannya belum.
+      if (dpNom) {
+        const invDp = salesInvoices.at(-1 - tKali)
+        receivablePayments.push({ id: ++bayarId, salesInvoiceId: invDp.id, paidAt: d(r.umur + 1), amount: invDp.total, method: 'transfer', note: 'DP' })
+      }
+      return
+    }
+
     if (r.jenis === 'baru' || r.jenis === 'cancel') return
 
     // Surat jalan: satu tahap untuk yang sebagian, dua tahap untuk yang penuh & banyak baris.

@@ -13,6 +13,7 @@ import {
   customerOf, soTotal, lineRemaining, deliveryNotesOfSo,
   createDeliveryNote, deleteDeliveryNote, deliveryNoteValue, cancelSalesOrder,
   soBilling, salesInvoicesOfSo, uninvoicedDeliveryNotes, salesInvoiceSummary, setFakturStatus,
+  soTerms, soPakaiJadwal, terbitkanJadwalTagihan,
 } from '@/services/sales'
 import { tahapLabel } from '@/services/numbering'
 import { rupiah, tanggal, today } from '@/shared/utils/format'
@@ -30,6 +31,16 @@ const customer = computed(() => (so.value ? customerOf(so.value) : null))
 const deliveries = computed(() => (so.value ? deliveryNotesOfSo(so.value.id) : []))
 const billing = computed(() => (so.value ? soBilling(so.value) : null))
 const invoices = computed(() => (so.value ? salesInvoicesOfSo(so.value.id) : []))
+const terms = computed(() => (so.value ? soTerms(so.value) : null))
+const pakaiJadwal = computed(() => (so.value ? soPakaiJadwal(so.value) : false))
+const jadwalSudahTerbit = computed(() => pakaiJadwal.value && invoices.value.length > 0)
+
+function terbitkanJadwal() {
+  const res = terbitkanJadwalTagihan(so.value.id, { invoiceDate: today() })
+  res.ok
+    ? toast.success(`${res.rows.length} tagihan diterbitkan sesuai kesepakatan SO.`)
+    : toast.error(res.message)
+}
 
 function lineTahap(line) {
   const hit = deliveries.value.filter((sj) => sj.lines.some((l) => l.salesOrderLineId === line.id && Number(l.qty) > 0))
@@ -81,6 +92,7 @@ function batalkan() {
 const invOpen = ref(false)
 const invEditingId = ref(null)
 const payOpen = ref(false)
+const soPayOpen = ref(false)
 const suratOpen = ref(false)
 const payTarget = ref(null)
 
@@ -127,7 +139,8 @@ const sisaTotal = computed(() => (so.value ? so.value.lines.reduce((a, l) => a +
 // Baris "Langkah berikutnya" hanya memuat aksi tingkat SO. Terima Bayar dan Surat
 // Tagihan milik satu invoice tertentu, jadi tetap di barisnya di tabel Invoice.
 const adaAksiKirim = computed(() => can('sj.manage') && sisaTotal.value > 0)
-const adaAksiInvoice = computed(() => can('invoice.create') && belumDiinvoice.value.length > 0)
+const adaAksiInvoice = computed(() => can('invoice.create') && !pakaiJadwal.value && belumDiinvoice.value.length > 0)
+const adaAksiJadwal = computed(() => can('invoice.create') && pakaiJadwal.value && !jadwalSudahTerbit.value)
 </script>
 
 <template>
@@ -144,12 +157,18 @@ const adaAksiInvoice = computed(() => can('invoice.create') && belumDiinvoice.va
     <SoPipeline :so="so" />
 
     <div
-      v-if="so.status !== 'cancel' && (adaAksiKirim || adaAksiInvoice)"
+      v-if="so.status !== 'cancel' && (adaAksiKirim || adaAksiInvoice || adaAksiJadwal)"
       class="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-5 py-3"
     >
       <span class="text-sm font-semibold text-slate-700">Langkah berikutnya:</span>
       <button v-if="adaAksiKirim" class="btn-secondary btn-sm" @click="openSj">Kirim sisa barang ({{ sisaTotal }})</button>
       <button v-if="adaAksiInvoice" class="btn-primary btn-sm" @click="buatInvoice">Invoice {{ belumDiinvoice.length }} surat jalan</button>
+      <button v-if="adaAksiJadwal" class="btn-primary btn-sm" @click="terbitkanJadwal">Terbitkan tagihan {{ terms.label }}</button>
+      <button
+        v-if="can('receivable.record') && billing.sisa > 0 && invoices.length > 1"
+        class="btn-secondary btn-sm"
+        @click="soPayOpen = true"
+      >Terima pembayaran (bisa lunasi beberapa cicilan)</button>
     </div>
 
     <div class="mt-6 grid gap-6 lg:grid-cols-3">
@@ -161,6 +180,17 @@ const adaAksiInvoice = computed(() => can('invoice.create') && belumDiinvoice.va
           <div><dt class="text-slate-500">Tanggal Order</dt><dd class="font-medium">{{ tanggal(so.orderDate) }}</dd></div>
           <div><dt class="text-slate-500">No. PO</dt><dd class="font-medium">{{ so.poNo || '-' }}</dd></div>
           <div><dt class="text-slate-500">Status</dt><dd><StatusBadge :status="so.status" /></dd></div>
+          <div>
+            <dt class="text-slate-500">Kesepakatan Bayar</dt>
+            <dd class="font-medium">
+              {{ terms.label }}
+              <template v-if="terms.kind === 'dp'"> &middot; DP {{ rupiah(terms.dpAmount) }}</template>
+              <template v-if="terms.kind !== 'full'">
+                &middot; {{ terms.cicilanCount > 1 ? terms.cicilanCount + 'x cicilan' : 'sekali bayar' }}
+                tiap {{ terms.tempoDays }} hari
+              </template>
+            </dd>
+          </div>
           <div class="sm:col-span-2"><dt class="text-slate-500">Catatan</dt><dd class="font-medium">{{ so.note || '-' }}</dd></div>
         </dl>
       </div>
@@ -236,12 +266,13 @@ const adaAksiInvoice = computed(() => can('invoice.create') && belumDiinvoice.va
       </div>
       <div class="table-wrap">
         <table class="tbl">
-          <thead><tr><th>No. Invoice</th><th>Tanggal</th><th>Jatuh Tempo</th><th class="text-right">Total</th><th class="text-right">Sisa</th><th>Status</th><th v-if="features.ppn">Faktur</th><th></th></tr></thead>
+          <thead><tr><th>No. Invoice</th><th>Keterangan</th><th>Tanggal</th><th>Jatuh Tempo</th><th class="text-right">Total</th><th class="text-right">Sisa</th><th>Status</th><th v-if="features.ppn">Faktur</th><th></th></tr></thead>
           <tbody>
             <tr v-for="inv in invoices" :key="inv.id">
               <td><RouterLink class="font-medium text-brand-600 hover:underline" :to="{ name: 'sales-invoice-detail', params: { id: inv.id } }">{{ inv.invoiceNo }}</RouterLink></td>
+              <td class="text-slate-600">{{ inv.scheduleLabel || 'Dari surat jalan' }}</td>
               <td>{{ tanggal(inv.invoiceDate) }}</td>
-              <td>{{ inv.paymentType === 'cash' ? 'Cash' : tanggal(inv.dueDate) }}</td>
+              <td>{{ inv.paymentType === 'cash' ? 'Full Payment' : tanggal(inv.dueDate) }}</td>
               <td class="text-right">{{ rupiah(inv.total) }}</td>
               <td class="text-right">{{ rupiah(salesInvoiceSummary(inv).outstanding) }}</td>
               <td><StatusBadge :status="salesInvoiceSummary(inv).status" /></td>
@@ -276,7 +307,7 @@ const adaAksiInvoice = computed(() => can('invoice.create') && belumDiinvoice.va
                 </div>
               </td>
             </tr>
-            <tr v-if="!invoices.length"><td :colspan="features.ppn ? 8 : 7" class="py-10 text-center text-slate-400">Belum ada invoice untuk SO ini.</td></tr>
+            <tr v-if="!invoices.length"><td :colspan="features.ppn ? 9 : 8" class="py-10 text-center text-slate-400">Belum ada invoice untuk SO ini.</td></tr>
           </tbody>
         </table>
       </div>
@@ -284,6 +315,7 @@ const adaAksiInvoice = computed(() => can('invoice.create') && belumDiinvoice.va
 
     <SalesInvoiceFormModal v-model="invOpen" :so-id="so.id" :invoice-id="invEditingId" />
     <ReceivablePaymentModal v-model="payOpen" :invoice="payTarget" />
+    <ReceivablePaymentModal v-model="soPayOpen" :so="so" />
     <BillingLetterFormModal v-model="suratOpen" :invoice="payTarget" />
 
     <AppModal v-model="sjOpen" title="Buat Surat Jalan" size="lg">

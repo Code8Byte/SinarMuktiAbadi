@@ -1,6 +1,7 @@
 import { db, insert, update, remove, find, nextCounter, nextId } from './db'
 import { docNumber, padNumber, tahapLabel } from './numbering'
 import { computePaymentStatus, outstanding, sumPayments } from '@/shared/utils/payment'
+import { addDays, today } from '@/shared/utils/format'
 import { company, features } from '@/config/company'
 import { PPN_RATE, computeTotals } from './purchasing'
 
@@ -66,6 +67,8 @@ export function saveSalesOrder(payload, id) {
     qtyDelivered: Number(l.qtyDelivered || 0),
   }))
   if (!lines.length) return { ok: false, message: 'Minimal satu baris barang.' }
+  const salahTerms = validasiTerms(payload, lines)
+  if (salahTerms) return { ok: false, message: salahTerms }
   const noDescription = lines.findIndex((l) => !l.description)
   if (noDescription >= 0) return { ok: false, message: `Baris ${noDescription + 1}: barang/deskripsi belum diisi.` }
   const noQty = lines.findIndex((l) => l.qty <= 0)
@@ -125,6 +128,107 @@ export function syncSoStatus(soId) {
   const so = find('salesOrders', soId)
   if (!so || so.status === 'cancel') return
   update('salesOrders', soId, { status: soBilling(so).lunas ? 'close' : 'open' })
+}
+
+/* ---------------- Kesepakatan bayar (disepakati di SO) ---------------- */
+
+export const PAYMENT_TERMS = {
+  full: 'Full Payment',
+  tempo: 'Tempo',
+  dp: 'DP + Cicilan',
+}
+
+export function soTerms(so) {
+  const kind = PAYMENT_TERMS[so?.paymentTerm] ? so.paymentTerm : 'full'
+  return {
+    kind,
+    label: PAYMENT_TERMS[kind],
+    tempoDays: Number(so?.tempoDays || 0),
+    dpAmount: Number(so?.dpAmount || 0),
+    cicilanCount: Math.max(Number(so?.cicilanCount || 1), 1),
+  }
+}
+
+// Jadwal dipakai kalau ada DP, atau kalau cicilannya lebih dari sekali. Di luar itu
+// invoice tetap lahir dari surat jalan seperti sebelumnya.
+export function soPakaiJadwal(so) {
+  const t = soTerms(so)
+  return t.kind === 'dp' || (t.kind === 'tempo' && t.cicilanCount > 1)
+}
+
+function validasiTerms(payload, lines) {
+  const kind = payload.paymentTerm || 'full'
+  if (!PAYMENT_TERMS[kind]) return 'Kesepakatan bayar tidak dikenal.'
+  if (kind === 'full') return null
+  const hari = Number(payload.tempoDays || 0)
+  const kali = Number(payload.cicilanCount || 0)
+  if (hari <= 0) return 'Isi jatuh tempo berapa hari.'
+  if (kali < 1) return 'Isi berapa kali cicilan (minimal 1).'
+  if (kind === 'dp') {
+    const nilai = lines.reduce((a, l) => a + l.qty * l.unitPrice, 0)
+    const dp = Number(payload.dpAmount || 0)
+    if (dp <= 0) return 'Isi nominal DP.'
+    if (dp >= nilai) return 'Nominal DP harus lebih kecil dari nilai Sales Order.'
+  }
+  return null
+}
+
+// Bagi rata tanpa kehilangan atau menambah rupiah: selisih pembulatan ditaruh di
+// angsuran pertama, bukan dibiarkan hilang.
+function bagiRata(total, bagian) {
+  const dasar = Math.floor(total / bagian)
+  const sisa = total - dasar * bagian
+  return Array.from({ length: bagian }, (_, i) => (i === 0 ? dasar + sisa : dasar))
+}
+
+export function terbitkanJadwalTagihan(soId, { invoiceDate }) {
+  const so = find('salesOrders', soId)
+  if (!so) return { ok: false, message: 'Sales Order tidak ditemukan.' }
+  if (so.status === 'cancel') return { ok: false, message: 'Sales Order sudah dibatalkan.' }
+  if (!soPakaiJadwal(so)) {
+    return { ok: false, message: 'Kesepakatan SO ini tidak memakai jadwal; invoice dibuat dari surat jalan.' }
+  }
+  if (salesInvoicesOfSo(so.id).length) {
+    return { ok: false, message: 'Jadwal tagihan SO ini sudah pernah diterbitkan.' }
+  }
+
+  const t = soTerms(so)
+  const nilai = soTotal(so)
+  const tgl = invoiceDate || today()
+  const bagian = []
+  if (t.kind === 'dp') {
+    bagian.push({ kind: 'dp', label: `DP atas SO ${so.soNo}`, nilai: t.dpAmount, hari: 0 })
+  }
+  bagiRata(nilai - (t.kind === 'dp' ? t.dpAmount : 0), t.cicilanCount).forEach((n, i) => {
+    bagian.push({
+      kind: 'cicilan',
+      label: `Cicilan ${i + 1} / ${t.cicilanCount} atas SO ${so.soNo}`,
+      nilai: n,
+      hari: t.tempoDays * (i + 1),
+    })
+  })
+
+  const rows = bagian.map((b, i) => {
+    const totals = computeTotals(b.nilai, features.ppn)
+    return insert('salesInvoices', {
+      invoiceNo: docNumber(soSeqOf(so), 'NS', tgl, i ? tahapLabel(i + 1) : ''),
+      customerId: so.customerId,
+      salesOrderId: so.id,
+      invoiceDate: tgl,
+      fakturStatus: features.ppn ? 'belum' : 'tanpa',
+      fakturNo: '',
+      paymentType: b.hari > 0 ? 'tempo' : 'cash',
+      dueDate: b.hari > 0 ? addDays(tgl, b.hari) : '',
+      deliveryNoteIds: [],
+      scheduleKind: b.kind,
+      scheduleLabel: b.label,
+      ppnEnabled: features.ppn,
+      ...totals,
+      note: '',
+    })
+  })
+  syncSoStatus(so.id)
+  return { ok: true, rows }
 }
 
 /* ---------------- Surat Jalan ---------------- */
@@ -200,6 +304,11 @@ export function deliveryNoteValue(sj) {
 }
 
 export function uninvoicedDeliveryNotes(soId) {
+  // SO berjadwal (DP / tempo bercicilan) menagih dari jadwal, bukan dari surat
+  // jalan, jadi surat jalannya memang tidak pernah menempel ke invoice. Tanpa
+  // penjagaan ini SO itu tidak akan pernah bisa Close dan kartunya nyangkut
+  // selamanya di kolom Perlu Diinvoice.
+  if (soPakaiJadwal(find('salesOrders', soId))) return []
   const invoiced = new Set(db.salesInvoices.flatMap((inv) => inv.deliveryNoteIds || []))
   return deliveryNotesOfSo(soId).filter((sj) => !invoiced.has(sj.id))
 }
@@ -209,15 +318,23 @@ export function uninvoicedDeliveryNotes(soId) {
 export function saveSalesInvoice(payload, id) {
   const ids = (payload.deliveryNoteIds || []).map(Number)
   if (!ids.length) return { ok: false, message: 'Pilih minimal satu surat jalan.' }
+  const soTerkait = find('salesOrders', payload.salesOrderId) || (id ? find('salesOrders', find('salesInvoices', id)?.salesOrderId) : null)
+  if (soTerkait && soPakaiJadwal(soTerkait)) {
+    return { ok: false, message: 'SO ini memakai jadwal DP/cicilan. Tagihannya diterbitkan dari jadwal, bukan dari surat jalan.' }
+  }
   const dpp = ids.reduce((acc, sjId) => acc + deliveryNoteValue(find('deliveryNotes', sjId)), 0)
   const totals = computeTotals(dpp, features.ppn)
-  const data = {
-    ...payload,
-    deliveryNoteIds: ids,
-    ppnEnabled: features.ppn,
-    ...totals,
+  const data = { ...payload, deliveryNoteIds: ids, ppnEnabled: features.ppn, ...totals }
+  if (soTerkait?.paymentTerm) {
+    // Kesepakatan sudah dibuat di SO: jenis bayar dan jatuh tempo diturunkan dari
+    // sana, bukan diisi ulang di form invoice.
+    const t = soTerms(soTerkait)
+    data.paymentType = t.kind === 'tempo' ? 'tempo' : 'cash'
+    data.dueDate = t.kind === 'tempo' ? addDays(payload.invoiceDate || today(), t.tempoDays) : ''
+  } else if (data.paymentType === 'cash') {
+    // SO lama tanpa kesepakatan tersimpan: pertahankan perilaku sebelumnya.
+    data.dueDate = ''
   }
-  if (data.paymentType === 'cash') data.dueDate = ''
   if (id) {
     update('salesInvoices', id, data)
     const row = find('salesInvoices', id)
@@ -280,6 +397,46 @@ export function recordReceivablePayment(payload) {
   insert('receivablePayments', { ...payload, salesInvoiceId: Number(payload.salesInvoiceId) })
   syncSoStatus(invoice.salesOrderId)
   return { ok: true }
+}
+
+// Customer sering bayar lebih awal, dan untuk SO berjadwal bisa melunasi beberapa
+// cicilan sekaligus dengan satu transferan. Satu pembayaran dialokasikan ke invoice
+// yang jatuh temponya paling dekat lebih dulu, supaya tagihan tertua bersih dulu.
+// Tanpa ini admin harus mencatat per invoice dan nominal penuh akan ditolak.
+export function recordPaymentAcrossSo(soId, payload) {
+  const so = find('salesOrders', soId)
+  if (!so) return { ok: false, message: 'Sales Order tidak ditemukan.' }
+  const jumlah = Number(payload.amount || 0)
+  if (jumlah <= 0) return { ok: false, message: 'Jumlah pembayaran harus lebih dari nol.' }
+
+  const belum = salesInvoicesOfSo(soId)
+    .map((inv) => ({ inv, sisa: salesInvoiceSummary(inv).outstanding }))
+    .filter((x) => x.sisa > 0)
+    // Jatuh tempo terdekat dulu; yang tanpa jatuh tempo (DP/cash) dianggap paling awal.
+    .sort((a, b) => String(a.inv.dueDate || '').localeCompare(String(b.inv.dueDate || '')))
+
+  if (!belum.length) return { ok: false, message: 'Tidak ada tagihan yang masih bersisa pada SO ini.' }
+  const totalSisa = belum.reduce((a, x) => a + x.sisa, 0)
+  if (jumlah > totalSisa) {
+    return { ok: false, message: `Jumlahnya melebihi total sisa tagihan SO ini (${totalSisa}).` }
+  }
+
+  let tersisa = jumlah
+  const alokasi = []
+  for (const { inv, sisa } of belum) {
+    if (tersisa <= 0) break
+    const bagian = Math.min(sisa, tersisa)
+    insert('receivablePayments', {
+      ...payload,
+      salesInvoiceId: inv.id,
+      amount: bagian,
+      note: payload.note || '',
+    })
+    alokasi.push({ salesInvoiceId: inv.id, invoiceNo: inv.invoiceNo, amount: bagian })
+    tersisa -= bagian
+  }
+  syncSoStatus(soId)
+  return { ok: true, alokasi }
 }
 
 export function deleteReceivablePayment(id) {

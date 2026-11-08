@@ -18,7 +18,12 @@ const toast = useToast()
 const editingId = computed(() => (route.name === 'sales-order-edit' ? Number(route.params.id) : null))
 const gate = computed(() => canCreateSo())
 
-const form = ref({ customerId: db.customers[0]?.id || null, orderDate: today(), poNo: '', note: '', lines: [] })
+const form = ref({
+  customerId: db.customers[0]?.id || null, orderDate: today(), poNo: '', note: '',
+  // Kesepakatan bayar disepakati di sini, bukan saat membuat invoice.
+  paymentTerm: 'full', tempoDays: 30, cicilanCount: 1, dpAmount: 0,
+  lines: [],
+})
 
 onMounted(() => {
   if (editingId.value) {
@@ -30,6 +35,10 @@ onMounted(() => {
     }
     form.value = {
       customerId: so.customerId,
+      paymentTerm: so.paymentTerm || 'full',
+      tempoDays: so.tempoDays || 30,
+      cicilanCount: so.cicilanCount || 1,
+      dpAmount: so.dpAmount || 0,
       orderDate: so.orderDate,
       poNo: so.poNo || '',
       note: so.note || '',
@@ -43,6 +52,33 @@ onMounted(() => {
 })
 
 const total = computed(() => form.value.lines.reduce((a, l) => a + Number(l.qty || 0) * Number(l.unitPrice || 0), 0))
+
+const TERMS = [
+  { key: 'full', label: 'Full Payment', ket: 'Dibayar penuh, tanpa jatuh tempo.' },
+  { key: 'tempo', label: 'Tempo', ket: 'Dibayar setelah sejumlah hari, bisa sekali atau bercicilan.' },
+  { key: 'dp', label: 'DP + Cicilan', ket: 'Bayar DP dulu, sisanya dicicil sesuai perjanjian.' },
+]
+
+// Rincian jadwal ditampilkan sebelum SO disimpan, supaya kesepakatannya kelihatan
+// utuh dan tidak baru ketahuan setelah invoice terbit.
+const jadwal = computed(() => {
+  const f = form.value
+  if (f.paymentTerm === 'full') return []
+  const kali = Math.max(Number(f.cicilanCount || 1), 1)
+  const hari = Number(f.tempoDays || 0)
+  const baris = []
+  if (f.paymentTerm === 'dp') baris.push({ label: 'DP', nilai: Number(f.dpAmount || 0), hari: 0 })
+  const sisa = total.value - (f.paymentTerm === 'dp' ? Number(f.dpAmount || 0) : 0)
+  const dasar = Math.floor(sisa / kali)
+  for (let i = 0; i < kali; i += 1) {
+    baris.push({
+      label: kali > 1 ? `Cicilan ${i + 1} / ${kali}` : 'Pelunasan',
+      nilai: i === 0 ? dasar + (sisa - dasar * kali) : dasar,
+      hari: hari * (i + 1),
+    })
+  }
+  return baris
+})
 
 function submit() {
   if (!form.value.customerId) return toast.error('Pilih customer terlebih dahulu.')
@@ -93,6 +129,57 @@ function submit() {
             <label class="label">Catatan</label>
             <input v-model.trim="form.note" class="input" placeholder="Opsional" />
           </div>
+        </div>
+      </div>
+
+      <div class="card-pad">
+        <h2 class="mb-1 text-sm font-semibold text-slate-900">Kesepakatan Pembayaran</h2>
+        <p class="mb-3 text-xs text-slate-500">Dipilih di sini sekali. Invoice nanti mengikuti kesepakatan ini.</p>
+
+        <div class="grid gap-2 sm:grid-cols-3">
+          <label
+            v-for="t in TERMS" :key="t.key"
+            class="panel-tone cursor-pointer px-4 py-3 pl-5"
+            :class="form.paymentTerm === t.key ? 'tone-perhatian ring-2 ring-brand-500' : 'tone-netral'"
+          >
+            <span class="flex items-center gap-2">
+              <input v-model="form.paymentTerm" type="radio" :value="t.key" class="h-4 w-4" />
+              <span class="font-semibold text-slate-900">{{ t.label }}</span>
+            </span>
+            <span class="mt-1 block text-xs text-slate-500">{{ t.ket }}</span>
+          </label>
+        </div>
+
+        <div v-if="form.paymentTerm !== 'full'" class="mt-4 grid gap-4 sm:grid-cols-3">
+          <div v-if="form.paymentTerm === 'dp'">
+            <label class="label">Nominal DP</label>
+            <input v-model.number="form.dpAmount" class="input" type="number" min="0" step="1" />
+            <p class="mt-1 text-xs text-slate-500">Sebelum PPN, sama seperti harga di baris barang.</p>
+          </div>
+          <div>
+            <label class="label">Jatuh tempo (hari)</label>
+            <input v-model.number="form.tempoDays" class="input" type="number" min="1" step="1" />
+            <p class="mt-1 text-xs text-slate-500">Jarak antar cicilan kalau lebih dari sekali.</p>
+          </div>
+          <div>
+            <label class="label">Jumlah cicilan</label>
+            <input v-model.number="form.cicilanCount" class="input" type="number" min="1" step="1" />
+            <p class="mt-1 text-xs text-slate-500">1 berarti sekali bayar.</p>
+          </div>
+        </div>
+
+        <div v-if="jadwal.length" class="mt-4 overflow-hidden rounded-lg">
+          <table class="tbl">
+            <thead><tr><th>Jadwal tagihan</th><th>Jatuh tempo</th><th class="text-right">Nilai (sebelum PPN)</th></tr></thead>
+            <tbody>
+              <tr v-for="(b, i) in jadwal" :key="i">
+                <td class="font-medium text-slate-800">{{ b.label }}</td>
+                <td>{{ b.hari ? b.hari + ' hari setelah invoice' : 'segera' }}</td>
+                <td class="text-right">{{ rupiah(b.nilai) }}</td>
+              </tr>
+            </tbody>
+            <tfoot><tr><td colspan="2" class="text-right">Total</td><td class="text-right">{{ rupiah(jadwal.reduce((a, b) => a + b.nilai, 0)) }}</td></tr></tfoot>
+          </table>
         </div>
       </div>
 
