@@ -7,6 +7,7 @@ import AppModal from '@/shared/components/AppModal.vue'
 import SoPipeline from './components/SoPipeline.vue'
 import SalesInvoiceFormModal from './components/SalesInvoiceFormModal.vue'
 import ReceivablePaymentModal from './components/ReceivablePaymentModal.vue'
+import BillingLetterFormModal from './components/BillingLetterFormModal.vue'
 import { db, find } from '@/services/db'
 import {
   customerOf, soTotal, lineRemaining, deliveryNotesOfSo,
@@ -76,6 +77,7 @@ function batalkan() {
 const invOpen = ref(false)
 const invEditingId = ref(null)
 const payOpen = ref(false)
+const suratOpen = ref(false)
 const payTarget = ref(null)
 
 const belumDiinvoice = computed(() => (so.value ? uninvoicedDeliveryNotes(so.value.id) : []))
@@ -99,6 +101,11 @@ function toggleFaktur(inv) {
 function terimaBayar(inv) {
   payTarget.value = inv
   payOpen.value = true
+}
+
+function suratTagihan(inv) {
+  payTarget.value = inv
+  suratOpen.value = true
 }
 
 // Dipanggil dari kartu papan kerja: /penjualan/sales-order/1?aksi=sj
@@ -248,6 +255,12 @@ const adaAksiInvoice = computed(() => can('invoice.create') && belumDiinvoice.va
                 <div class="flex justify-end gap-1">
                   <RouterLink class="btn-ghost btn-sm" :to="{ name: 'sales-invoice-detail', params: { id: inv.id } }">Buka / Cetak</RouterLink>
                   <button
+                    v-if="can('billing.manage')"
+                    class="btn-ghost btn-sm"
+                    :disabled="salesInvoiceSummary(inv).outstanding <= 0"
+                    @click="suratTagihan(inv)"
+                  >Surat Tagihan</button>
+                  <button
                     v-if="can('receivable.record')"
                     class="btn-secondary btn-sm"
                     :disabled="salesInvoiceSummary(inv).outstanding <= 0"
@@ -265,6 +278,7 @@ const adaAksiInvoice = computed(() => can('invoice.create') && belumDiinvoice.va
 
     <SalesInvoiceFormModal v-model="invOpen" :so-id="so.id" :invoice-id="invEditingId" />
     <ReceivablePaymentModal v-model="payOpen" :invoice="payTarget" />
+    <BillingLetterFormModal v-model="suratOpen" :invoice="payTarget" />
 
     <AppModal v-model="sjOpen" title="Buat Surat Jalan" size="lg">
       <form id="sj-form" class="space-y-5" @submit.prevent="submitSj">

@@ -55,9 +55,9 @@ function isOverdue(row) {
     <PageHeader title="Hutang Supplier" subtitle="Status dihitung otomatis dari total pembayaran yang tercatat." />
 
     <div class="mb-6 grid gap-4 sm:grid-cols-3">
-      <StatCard label="Total Hutang" :value="rupiah(all.reduce((a, r) => a + r.outstanding, 0))" tone="rose" />
+      <StatCard label="Total Hutang" :value="rupiah(all.reduce((a, r) => a + r.outstanding, 0))" tone="amber" />
       <StatCard label="Invoice Belum Lunas" :value="all.filter((r) => r.status !== 'lunas').length" tone="amber" />
-      <StatCard label="Lewat Jatuh Tempo" :value="all.filter(isOverdue).length" />
+      <StatCard label="Lewat Jatuh Tempo" :value="all.filter(isOverdue).length" tone="rose" />
     </div>
 
     <DataTable :columns="columns" :rows="rows" search-placeholder="Cari invoice atau supplier...">

@@ -73,8 +73,8 @@ const perSupplier = computed(() => {
 
     <div class="mb-6 grid gap-4 sm:grid-cols-3">
       <StatCard label="Jumlah Invoice" :value="rows.length" />
-      <StatCard label="Total Hutang" :value="rupiah(rows.reduce((a, r) => a + r.outstanding, 0))" tone="rose" />
-      <StatCard label="Lewat Jatuh Tempo" :value="rows.filter((r) => r.overdue).length" tone="amber" />
+      <StatCard label="Total Hutang" :value="rupiah(rows.reduce((a, r) => a + r.outstanding, 0))" tone="amber" />
+      <StatCard label="Lewat Jatuh Tempo" :value="rows.filter((r) => r.overdue).length" tone="rose" />
     </div>
 
     <div v-if="perSupplier.length" class="mb-6 card-pad">

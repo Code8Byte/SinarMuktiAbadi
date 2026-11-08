@@ -64,7 +64,13 @@ function kartuInvoice(inv) {
 
 export function worklist() {
   const soAktif = db.salesOrders.filter((so) => so.status !== 'cancel')
-  const belumLunas = salesInvoiceRows().filter((r) => r.status !== 'lunas')
+  // Syaratnya sisa tagihan > 0, bukan status !== 'lunas'. computePaymentStatus
+  // mengembalikan 'belum' kalau belum ada pembayaran — termasuk saat tidak ada yang
+  // terutang (invoice bernilai nol). Tanpa penjagaan ini kartunya nyangkut di Perlu
+  // Ditagih selamanya: Terima Bayar menolak nominal nol maupun yang melebihi sisa,
+  // jadi tidak ada jalan keluar dari dalam aplikasi. Ini tidak menyembunyikan
+  // pekerjaan — sisa nol berarti memang tidak ada yang perlu ditagih.
+  const belumLunas = salesInvoiceRows().filter((r) => r.outstanding > 0)
 
   return {
     dikirim: soAktif

@@ -106,10 +106,10 @@ ok(!w().nunggak.some((c) => c.id === invTanpaJt.id), 'tempo tanpa jatuh tempo ti
 ok(w().ditagih.some((c) => c.id === invTanpaJt.id), 'tempo tanpa jatuh tempo masuk Perlu Ditagih')
 
 // Assert terpenting: tidak ada pekerjaan yang hilang
-const belumLunas = S.salesInvoiceRows().filter((r) => r.status !== 'lunas')
-ok(belumLunas.length > 0, `fixture: ada ${belumLunas.length} invoice belum lunas untuk diuji`)
-ok(belumLunas.every((r) => w().ditagih.concat(w().nunggak).some((c) => c.id === r.id)),
-   'setiap invoice belum lunas muncul di Perlu Ditagih atau Nunggak')
+const adaSisa = S.salesInvoiceRows().filter((r) => r.outstanding > 0)
+ok(adaSisa.length > 0, `fixture: ada ${adaSisa.length} invoice bersisa tagihan untuk diuji`)
+ok(adaSisa.every((r) => w().ditagih.concat(w().nunggak).some((c) => c.id === r.id)),
+   'setiap invoice yang masih ada sisa tagihan muncul di Perlu Ditagih atau Nunggak')
 ok(!w().ditagih.some((a) => w().nunggak.some((b) => b.id === a.id)),
    'Perlu Ditagih dan Nunggak tidak memuat invoice yang sama')
 
@@ -127,9 +127,6 @@ ok(!w().ditagih.concat(w().nunggak).some((c) => c.id === invLunas.id), 'invoice 
 ok(w().ditagih.find((c) => c.id === invCash.id).sudahDitagihSejak !== null, 'kartu invCash membawa keterangan sudah ditagih')
 ok(w().ditagih.find((c) => c.id === invTanpaJt.id).sudahDitagihSejak === null, 'invoice tanpa surat tagihan: keterangan null')
 
-// Urutan: paling mendesak di atas
-const telat = w().nunggak.map((c) => c.hariTelat)
-ok(telat.every((v, i) => i === 0 || telat[i - 1] >= v), 'Nunggak urut dari paling lama telat')
 
 /* ---------------- Status faktur pajak ---------------- */
 // Daftar status sah berbeda per perusahaan: SMA ['sudah','belum'], ST ['tanpa'].
@@ -141,3 +138,27 @@ ok(barisInv().fakturStatus === statusSah, 'status faktur tersimpan')
 ok(barisInv().total === sebelumTotal, 'total invoice tidak berubah saat menandai faktur')
 ok(!S.setFakturStatus(inv.row.id, 'ngawur').ok, 'status faktur di luar daftar ditolak')
 ok(barisInv().fakturStatus === statusSah, 'status faktur tidak berubah setelah penolakan')
+
+/* ---------------- Temuan tinjauan akhir ---------------- */
+
+// Invoice bernilai nol: belum pernah dibayar, jadi computePaymentStatus bilang 'belum',
+// padahal tidak ada yang perlu ditagih. Kartunya tidak boleh nyangkut di papan selamanya:
+// Terima Bayar menolak nominal 0 (harus > 0) maupun 1 (melebihi sisa), jadi tidak ada
+// jalan keluar dari dalam aplikasi.
+const soNol = buatSo('2026-01-11', 'Bonus contoh barang', 2, 0)
+const invNol = tagih(soNol, '2026-01-11', 'cash', '', kirim(soNol, '2026-01-11', 2))
+ok(invNol.total === 0, 'fixture: invoice bernilai nol terbuat')
+ok(S.salesInvoiceSummary(invNol).status === 'belum', 'fixture: statusnya "belum" walau tidak ada yang terutang')
+ok(S.salesInvoiceSummary(invNol).outstanding === 0, 'fixture: sisa tagihannya nol')
+ok(!w().ditagih.some((c) => c.id === invNol.id), 'invoice bernilai nol TIDAK muncul di Perlu Ditagih')
+ok(!w().nunggak.some((c) => c.id === invNol.id), 'invoice bernilai nol TIDAK muncul di Nunggak')
+ok(!S.recordReceivablePayment({ salesInvoiceId: invNol.id, paidAt: '2026-01-11', amount: 1, method: 'cash' }).ok,
+   'memang tidak ada jalan keluar lewat Terima Bayar: nominal 1 ditolak')
+
+// Urutan Nunggak harus benar-benar bisa gagal: butuh minimal dua invoice telat.
+const soTelatLama = buatSo('2026-01-12', 'Barang telat lama', 1, 500000)
+const invTelatLama = tagih(soTelatLama, '2026-01-12', 'tempo', '2026-01-15', kirim(soTelatLama, '2026-01-12', 1))
+ok(w().nunggak.length >= 2, `fixture: ada ${w().nunggak.length} invoice nunggak (assert urutan jadi bermakna)`)
+ok(w().nunggak[0].id === invTelatLama.id, 'Nunggak: yang paling lama telat benar-benar di urutan pertama')
+const telatUrut = w().nunggak.map((c) => c.hariTelat)
+ok(telatUrut.every((v, i) => i === 0 || telatUrut[i - 1] >= v), `Nunggak urut menurun: ${telatUrut.join(' > ')}`)
