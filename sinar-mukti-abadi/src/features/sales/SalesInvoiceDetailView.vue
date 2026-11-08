@@ -1,17 +1,18 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import PageHeader from '@/shared/components/PageHeader.vue'
 import PrintHeader from '@/shared/components/PrintHeader.vue'
 import StatusBadge from '@/shared/components/StatusBadge.vue'
 import AppModal from '@/shared/components/AppModal.vue'
 import { find } from '@/services/db'
+import ReceivablePaymentModal from './components/ReceivablePaymentModal.vue'
 import { company } from '@/config/company'
 import {
   customerOf, salesInvoiceSummary, receivablePaymentsOf,
-  recordReceivablePayment, deleteReceivablePayment,
+  deleteReceivablePayment,
 } from '@/services/sales'
-import { rupiah, tanggal, tanggalPanjang, today } from '@/shared/utils/format'
+import { rupiah, tanggal, tanggalPanjang } from '@/shared/utils/format'
 import { useToast } from '@/shared/composables/useToast'
 import { usePermission } from '@/shared/composables/usePermission'
 
@@ -45,18 +46,16 @@ const lines = computed(() => {
 })
 
 const payOpen = ref(false)
-const payForm = ref({ paidAt: today(), amount: 0, method: 'transfer', note: '' })
+const buktiOpen = ref(false)
+const buktiUrl = ref('')
 
-function openPay() {
-  payForm.value = { paidAt: today(), amount: summary.value.outstanding, method: 'transfer', note: '' }
-  payOpen.value = true
+function lihatBukti(url) {
+  buktiUrl.value = url
+  buktiOpen.value = true
 }
 
-function submitPay() {
-  const res = recordReceivablePayment({ ...payForm.value, salesInvoiceId: invoice.value.id, amount: Number(payForm.value.amount) })
-  if (!res.ok) return toast.error(res.message)
-  toast.success('Pembayaran dicatat.')
-  payOpen.value = false
+function openPay() {
+  payOpen.value = true
 }
 
 function hapusPay(p) {
@@ -68,6 +67,11 @@ function hapusPay(p) {
 function cetak() {
   window.print()
 }
+
+// Dibuka dari tombol Cetak di halaman SO: langsung munculkan dialog cetak.
+onMounted(() => {
+  if (route.query.cetak) setTimeout(cetak, 350)
+})
 </script>
 
 <template>
@@ -76,7 +80,8 @@ function cetak() {
     <div class="no-print">
       <PageHeader :title="invoice.invoiceNo" :subtitle="customer?.name">
         <template #actions>
-          <RouterLink class="btn-secondary" :to="{ name: 'sales-invoices' }">Kembali</RouterLink>
+          <RouterLink v-if="so" class="btn-secondary" :to="{ name: 'sales-order-detail', params: { id: so.id } }">Kembali ke SO {{ so.soNo }}</RouterLink>
+          <RouterLink v-else class="btn-secondary" :to="{ name: 'sales-invoices' }">Kembali</RouterLink>
           <button class="btn-secondary" @click="cetak">Cetak</button>
           <button v-if="can('receivable.record')" class="btn-primary" :disabled="summary.outstanding <= 0" @click="openPay">Catat Pembayaran</button>
         </template>
@@ -128,8 +133,8 @@ function cetak() {
           <div class="flex justify-between"><span class="text-slate-500">DPP</span><span>{{ rupiah(invoice.dpp) }}</span></div>
           <div v-if="invoice.ppnEnabled" class="flex justify-between"><span class="text-slate-500">PPN 11%</span><span>{{ rupiah(invoice.ppn) }}</span></div>
           <div class="flex justify-between border-t border-slate-300 pt-1 text-base font-bold"><span>Total</span><span>{{ rupiah(invoice.total) }}</span></div>
-          <div class="flex justify-between"><span class="text-slate-500">Dibayar</span><span>{{ rupiah(summary.paid) }}</span></div>
-          <div class="flex justify-between font-semibold"><span>Sisa Tagihan</span><span>{{ rupiah(summary.outstanding) }}</span></div>
+          <div class="no-print flex justify-between"><span class="text-slate-500">Dibayar</span><span>{{ rupiah(summary.paid) }}</span></div>
+          <div class="no-print flex justify-between font-semibold"><span>Sisa Tagihan</span><span>{{ rupiah(summary.outstanding) }}</span></div>
         </div>
       </div>
 
@@ -153,48 +158,33 @@ function cetak() {
       </div>
       <div class="table-wrap">
         <table class="tbl">
-          <thead><tr><th>Tanggal</th><th>Metode</th><th>Catatan</th><th class="text-right">Jumlah</th><th></th></tr></thead>
+          <thead><tr><th>Tanggal</th><th>Metode</th><th>Bukti</th><th>Catatan</th><th class="text-right">Jumlah</th><th></th></tr></thead>
           <tbody>
             <tr v-for="p in payments" :key="p.id">
               <td>{{ tanggal(p.paidAt) }}</td>
               <td class="capitalize">{{ p.method }}</td>
+              <td>
+                <button v-if="p.bukti" class="inline-flex items-center gap-1.5" @click="lihatBukti(p.bukti)">
+                  <img :src="p.bukti" alt="" class="h-8 w-8 rounded object-cover ring-1 ring-slate-300" />
+                  <span class="text-xs font-semibold text-brand-700 underline">Lihat</span>
+                </button>
+                <span v-else class="text-xs text-slate-400">-</span>
+              </td>
               <td class="text-slate-500">{{ p.note || '-' }}</td>
               <td class="text-right font-medium">{{ rupiah(p.amount) }}</td>
-              <td class="text-right"><button v-if="can('receivable.record')" class="btn-ghost btn-sm text-rose-600 hover:bg-rose-50" @click="hapusPay(p)">Hapus</button></td>
+              <td class="text-right"><button v-if="can('receivable.record')" class="btn-ghost btn-sm text-rust-700 hover:bg-rust-50" @click="hapusPay(p)">Hapus</button></td>
             </tr>
-            <tr v-if="!payments.length"><td colspan="5" class="py-10 text-center text-slate-400">Belum ada pembayaran.</td></tr>
+            <tr v-if="!payments.length"><td colspan="6" class="py-10 text-center text-slate-400">Belum ada pembayaran.</td></tr>
           </tbody>
         </table>
       </div>
     </div>
 
-    <AppModal v-model="payOpen" title="Catat Pembayaran Piutang" size="sm">
-      <form id="rp-form" class="space-y-4" @submit.prevent="submitPay">
-        <div>
-          <label class="label">Tanggal Bayar</label>
-          <input v-model="payForm.paidAt" class="input" type="date" />
-        </div>
-        <div>
-          <label class="label">Jumlah (sisa {{ rupiah(summary.outstanding) }})</label>
-          <input v-model.number="payForm.amount" class="input" type="number" min="0" step="1" />
-        </div>
-        <div>
-          <label class="label">Metode</label>
-          <select v-model="payForm.method" class="input">
-            <option value="transfer">Transfer</option>
-            <option value="cash">Cash</option>
-            <option value="giro">Giro</option>
-          </select>
-        </div>
-        <div>
-          <label class="label">Catatan</label>
-          <input v-model.trim="payForm.note" class="input" placeholder="DP, cicilan ke-2, pelunasan" />
-        </div>
-      </form>
-      <template #footer>
-        <button class="btn-secondary" @click="payOpen = false">Batal</button>
-        <button class="btn-primary" type="submit" form="rp-form">Simpan</button>
-      </template>
+    <ReceivablePaymentModal v-model="payOpen" :invoice="invoice" />
+
+    <AppModal v-model="buktiOpen" title="Bukti Transfer" size="lg">
+      <img v-if="buktiUrl" :src="buktiUrl" alt="Bukti transfer" class="mx-auto max-h-[60vh] rounded-lg" />
     </AppModal>
+
   </div>
 </template>

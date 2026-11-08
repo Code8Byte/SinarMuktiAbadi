@@ -75,16 +75,36 @@
   /* Connectedness: tab menyatu dengan panelnya — satu permukaan, tanpa celah.
      Tab aktif adalah "figure": permukaannya sama dengan panel di bawahnya,
      tepi bawahnya dihapus supaya terbaca menyambung. Tab pasif mundur ke latar. */
-  .reel-tabs { @apply flex gap-1 overflow-x-auto; }
+  /* TIDAK boleh scroll: scrollbar-nya jelek dan, lebih penting, tab terakhir bisa
+     tersembunyi di luar layar — pekerjaan hilang dari pandangan. Jadi 2x2 di layar
+     sempit dan satu baris penuh di layar lebar; keempat tab selalu terlihat. */
+  .reel-tabs { @apply grid grid-cols-2 gap-1 sm:flex sm:gap-1; }
   .reel-tab {
-    @apply relative -mb-px flex shrink-0 items-center gap-2 rounded-t-xl border-b-2 border-transparent px-4 py-2.5 text-sm font-semibold text-slate-500 transition-colors;
+    @apply relative -mb-px flex min-w-0 items-center justify-between gap-2 rounded-t-xl border-b-2 border-transparent px-3 py-2.5 text-left text-sm font-semibold text-slate-500 transition-colors sm:flex-1 sm:px-4;
   }
+  .reel-tab > span:first-child { @apply truncate; }
   .reel-tab:hover { @apply bg-slate-200/50 text-slate-700; }
   .reel-tab-active { @apply bg-surface text-slate-900; border-bottom-color: theme('colors.brand.500'); }
   .reel-panel { @apply rounded-b-xl rounded-tr-xl bg-surface p-4 shadow-[0_1px_2px_rgba(17,17,17,.06),0_6px_16px_-10px_rgba(17,17,17,.18)]; }
 
   /* Angka pada tab: hitungan tetap terlihat tanpa harus pindah tab, supaya
      "dikasih tahu, bukan mencari" tidak hilang gara-gara kolomnya jadi tab. */
+  /* Nav bar memakai bahasa visual yang sama dengan tab papan: item aktif adalah
+     "figure" dengan garis bawah oranye, dan labelnya bergulir masuk seperti
+     gulungan mesin slot saat halaman berganti. */
+  .navreel { @apply flex items-center gap-0.5; }
+  .navreel-item {
+    @apply relative overflow-hidden rounded-md border-b-2 border-transparent px-3 py-1.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-200/60 hover:text-slate-900;
+  }
+  .navreel-item-active { @apply bg-surface font-semibold text-slate-900; border-bottom-color: theme('colors.brand.500'); }
+  .navreel-roll { animation: reel-roll 260ms cubic-bezier(.2, .8, .2, 1); }
+
+  @keyframes reel-roll {
+    0% { transform: translateY(105%); opacity: 0; }
+    65% { transform: translateY(-8%); opacity: 1; }
+    100% { transform: translateY(0); opacity: 1; }
+  }
+
   .reel-count { @apply inline-flex min-w-[1.5rem] justify-center rounded-full px-1.5 py-px text-xs font-bold; }
 }
 

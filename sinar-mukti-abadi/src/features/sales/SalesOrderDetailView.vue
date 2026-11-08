@@ -217,7 +217,8 @@ const adaAksiInvoice = computed(() => can('invoice.create') && belumDiinvoice.va
               <td class="text-right">{{ rupiah(deliveryNoteValue(sj)) }}</td>
               <td class="text-right">
                 <div class="flex justify-end gap-1">
-                  <RouterLink class="btn-ghost btn-sm" :to="{ name: 'delivery-note-detail', params: { id: sj.id } }">Buka / Cetak</RouterLink>
+                  <RouterLink class="btn-secondary btn-sm" :to="{ name: 'delivery-note-detail', params: { id: sj.id }, query: { cetak: 1 } }">Cetak</RouterLink>
+                  <RouterLink class="btn-ghost btn-sm" :to="{ name: 'delivery-note-detail', params: { id: sj.id } }">Buka</RouterLink>
                   <button v-if="can('sj.manage')" class="btn-ghost btn-sm text-rose-600 hover:bg-rose-50" @click="hapusSj(sj)">Hapus</button>
                 </div>
               </td>
@@ -257,7 +258,8 @@ const adaAksiInvoice = computed(() => can('invoice.create') && belumDiinvoice.va
               </td>
               <td class="text-right">
                 <div class="flex justify-end gap-1">
-                  <RouterLink class="btn-ghost btn-sm" :to="{ name: 'sales-invoice-detail', params: { id: inv.id } }">Buka / Cetak</RouterLink>
+                  <RouterLink class="btn-secondary btn-sm" :to="{ name: 'sales-invoice-detail', params: { id: inv.id }, query: { cetak: 1 } }">Cetak</RouterLink>
+                  <RouterLink class="btn-ghost btn-sm" :to="{ name: 'sales-invoice-detail', params: { id: inv.id } }">Buka</RouterLink>
                   <button
                     v-if="can('billing.manage')"
                     class="btn-ghost btn-sm"

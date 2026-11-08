@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import PageHeader from '@/shared/components/PageHeader.vue'
 import PrintHeader from '@/shared/components/PrintHeader.vue'
@@ -20,6 +20,16 @@ function isOverdue(inv) {
 function cetak() {
   window.print()
 }
+
+onMounted(() => {
+  if (route.query.cetak) setTimeout(cetak, 350)
+})
+
+// Satu surat bisa memuat beberapa invoice; pulang ke SO dari invoice pertama.
+const soAsal = computed(() => {
+  const inv = find('salesInvoices', letter.value?.invoices?.[0]?.salesInvoiceId)
+  return inv ? find('salesOrders', inv.salesOrderId) : null
+})
 </script>
 
 <template>
@@ -28,7 +38,8 @@ function cetak() {
     <div class="no-print">
       <PageHeader :title="letter.letterNo" :subtitle="customer?.name">
         <template #actions>
-          <RouterLink class="btn-secondary" :to="{ name: 'billing-letters' }">Kembali</RouterLink>
+          <RouterLink v-if="soAsal" class="btn-secondary" :to="{ name: 'sales-order-detail', params: { id: soAsal.id } }">Kembali ke SO {{ soAsal.soNo }}</RouterLink>
+          <RouterLink v-else class="btn-secondary" :to="{ name: 'billing-letters' }">Kembali</RouterLink>
           <button class="btn-primary" @click="cetak">Cetak</button>
         </template>
       </PageHeader>

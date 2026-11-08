@@ -330,9 +330,28 @@ export function outstandingInvoicesOfCustomer(customerId) {
   return salesInvoiceRows().filter((inv) => inv.customerId === Number(customerId) && inv.status !== 'lunas')
 }
 
+const daftarInvoiceKunci = (ids) => [...ids].map(Number).sort((a, b) => a - b).join(',')
+
 export function createBillingLetter(payload) {
   const invoices = (payload.invoiceIds || []).map(Number)
   if (!invoices.length) return { ok: false, message: 'Pilih minimal satu invoice.' }
+  // Surat yang isinya sama persis (customer, tanggal surat, dan daftar invoice yang
+  // sama) tidak perlu dibuat dua kali — itu cuma menggandakan nomor surat untuk
+  // tagihan yang sama. Tanggal yang berbeda berarti penagihan ulang, dan itu boleh.
+  const kunci = daftarInvoiceKunci(invoices)
+  const kembar = db.billingLetters.find(
+    (l) =>
+      l.customerId === Number(payload.customerId) &&
+      l.issuedAt === payload.issuedAt &&
+      daftarInvoiceKunci((l.invoices || []).map((r) => r.salesInvoiceId)) === kunci,
+  )
+  if (kembar) {
+    return {
+      ok: false,
+      message: `Surat tagihan ${kembar.letterNo} dengan isi dan tanggal yang sama sudah ada. Ubah tanggal suratnya kalau mau menagih lagi.`,
+      row: kembar,
+    }
+  }
   const rows = invoices.map((id) => {
     const inv = find('salesInvoices', id)
     return {

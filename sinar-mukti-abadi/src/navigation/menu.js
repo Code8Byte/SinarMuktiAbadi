@@ -6,14 +6,14 @@ export const MENU = [
     to: { name: 'dashboard' },
   },
   {
+    // Satu pintu saja. Dari daftar SO, tekan Buka dan seluruh riwayat order itu ada
+    // di satu halaman: surat jalan, invoice, pembayaran, surat tagihan. Halaman
+    // Surat Jalan / Invoice / Piutang / Surat Tagihan tetap ada sebagai rute dan
+    // tetap dicapai dari papan kerja serta dari halaman SO, hanya tidak lagi
+    // menjadi menu tersendiri.
     title: 'Penjualan',
-    items: [
-      { label: 'Sales Order', to: { name: 'sales-orders' }, capability: 'so.view' },
-      { label: 'Surat Jalan', to: { name: 'delivery-notes' }, capability: 'sj.manage' },
-      { label: 'Invoice', to: { name: 'sales-invoices' }, capability: 'invoice.view' },
-      { label: 'Piutang', to: { name: 'receivables' }, capability: 'receivable.record' },
-      { label: 'Surat Tagihan', to: { name: 'billing-letters' }, capability: 'billing.manage' },
-    ],
+    to: { name: 'sales-orders' },
+    capability: 'so.view',
   },
   {
     title: 'Pembelian',

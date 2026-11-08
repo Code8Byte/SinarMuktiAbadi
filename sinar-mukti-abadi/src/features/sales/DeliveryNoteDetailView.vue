@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import PageHeader from '@/shared/components/PageHeader.vue'
 import PrintHeader from '@/shared/components/PrintHeader.vue'
@@ -18,6 +18,11 @@ function cetak() {
   window.print()
 }
 
+// Dibuka dari tombol Cetak di halaman SO: langsung munculkan dialog cetak.
+onMounted(() => {
+  if (route.query.cetak) setTimeout(cetak, 350)
+})
+
 const lines = computed(() =>
   (sj.value?.lines || []).map((l) => {
     const soLine = so.value?.lines.find((x) => x.id === l.salesOrderLineId)
@@ -32,7 +37,8 @@ const lines = computed(() =>
     <div class="no-print">
       <PageHeader :title="sj.sjNo" :subtitle="'Tahap ' + tahapLabel(sj.batchNo) + ' · ' + (customer?.name || '')">
         <template #actions>
-          <RouterLink class="btn-secondary" :to="{ name: 'delivery-notes' }">Kembali</RouterLink>
+          <RouterLink v-if="so" class="btn-secondary" :to="{ name: 'sales-order-detail', params: { id: so.id } }">Kembali ke SO {{ so.soNo }}</RouterLink>
+          <RouterLink v-else class="btn-secondary" :to="{ name: 'delivery-notes' }">Kembali</RouterLink>
           <button class="btn-primary" @click="cetak">Cetak</button>
         </template>
       </PageHeader>

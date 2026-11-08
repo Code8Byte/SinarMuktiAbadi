@@ -49,7 +49,16 @@ function submit() {
     note: note.value,
     invoiceIds: selected.value,
   })
-  if (!res.ok) return toast.error(res.message)
+  if (!res.ok) {
+    toast.error(res.message)
+    // Kalau ditolak karena kembar, langsung tunjukkan surat yang sudah ada
+    // daripada membiarkan pemakai menebak surat mana yang dimaksud.
+    if (res.row) {
+      emit('update:modelValue', false)
+      router.push({ name: 'billing-letter-detail', params: { id: res.row.id } })
+    }
+    return
+  }
   toast.success(`Surat tagihan ${res.row.letterNo} dibuat.`)
   emit('update:modelValue', false)
   emit('saved', res.row)

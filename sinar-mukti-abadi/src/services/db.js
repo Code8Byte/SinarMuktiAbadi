@@ -1,6 +1,7 @@
 import { reactive, watch } from 'vue'
 import { company } from '@/config/company'
 import { buildSeed } from './seed'
+import { pushToast } from '@/shared/composables/useToast'
 
 const STORAGE_KEY = `erp.${company.code}.v4`
 
@@ -40,13 +41,26 @@ function load() {
 
 export const db = reactive(load())
 
+let gagalSimpanDilaporkan = false
+
 watch(
   db,
   (value) => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(value))
+      gagalSimpanDilaporkan = false
     } catch (e) {
       console.warn('Gagal menyimpan data lokal.', e)
+      // Kuota localStorage penuh (biasanya karena lampiran gambar). Kalau ini
+      // dibiarkan diam, SEMUA input berikutnya hilang tanpa jejak. Diteriakkan
+      // sekali saja supaya tidak jadi banjir peringatan tiap perubahan.
+      if (!gagalSimpanDilaporkan) {
+        gagalSimpanDilaporkan = true
+        pushToast(
+          'Penyimpanan browser penuh — perubahan TIDAK tersimpan. Hapus beberapa bukti transfer, lalu ulangi.',
+          'error',
+        )
+      }
     }
   },
   { deep: true },

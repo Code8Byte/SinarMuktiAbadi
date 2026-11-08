@@ -162,3 +162,21 @@ ok(w().nunggak.length >= 2, `fixture: ada ${w().nunggak.length} invoice nunggak 
 ok(w().nunggak[0].id === invTelatLama.id, 'Nunggak: yang paling lama telat benar-benar di urutan pertama')
 const telatUrut = w().nunggak.map((c) => c.hariTelat)
 ok(telatUrut.every((v, i) => i === 0 || telatUrut[i - 1] >= v), `Nunggak urut menurun: ${telatUrut.join(' > ')}`)
+
+/* ---------------- Surat tagihan kembar ---------------- */
+// Isi sama + tanggal sama = tidak perlu dibuat dua kali. Tanggal beda = penagihan
+// baru, itu boleh.
+const invTagih = S.salesInvoiceRows().find((r) => r.outstanding > 0)
+const s1 = S.createBillingLetter({ customerId: invTagih.customerId, issuedAt: '2026-03-01', invoiceIds: [invTagih.id] })
+ok(s1.ok, 'surat tagihan pertama dibuat: ' + s1.row.letterNo)
+const s2 = S.createBillingLetter({ customerId: invTagih.customerId, issuedAt: '2026-03-01', invoiceIds: [invTagih.id] })
+ok(!s2.ok, 'isi & tanggal sama ditolak: ' + s2.message)
+const s3 = S.createBillingLetter({ customerId: invTagih.customerId, issuedAt: '2026-03-08', invoiceIds: [invTagih.id] })
+ok(s3.ok, 'tanggal beda boleh dibuat lagi: ' + s3.row.letterNo)
+const invLain = S.salesInvoiceRows().find((r) => r.outstanding > 0 && r.customerId === invTagih.customerId && r.id !== invTagih.id)
+if (invLain) {
+  const s4 = S.createBillingLetter({ customerId: invTagih.customerId, issuedAt: '2026-03-01', invoiceIds: [invTagih.id, invLain.id] })
+  ok(s4.ok, 'tanggal sama tapi daftar invoice beda boleh: ' + s4.row.letterNo)
+} else {
+  ok(true, '(tidak ada invoice kedua pada customer itu untuk diuji)')
+}

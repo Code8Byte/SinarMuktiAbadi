@@ -122,7 +122,7 @@ function openSurat(c) {
           :aria-selected="k.key === aktif"
           @click="pilih(k.key)"
         >
-          {{ k.label }}
+          <span>{{ k.label }}</span>
           <span
             class="reel-count"
             :class="k.semua.length
