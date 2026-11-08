@@ -66,8 +66,8 @@ const columns = [
 
     <div class="mb-6 grid gap-4 sm:grid-cols-3">
       <StatCard label="Jumlah Item" :value="rows.length" />
-      <StatCard label="Nilai Pembelian" :value="rupiah(rows.reduce((a, r) => a + r.subtotal, 0))" tone="brand" />
-      <StatCard label="Nilai Stok Tersisa" :value="rupiah(rows.reduce((a, r) => a + r.stockValue, 0))" tone="emerald" />
+      <StatCard label="Nilai Pembelian" :value="rupiah(rows.reduce((a, r) => a + r.subtotal, 0))" tone="jalan" />
+      <StatCard label="Nilai Stok Tersisa" :value="rupiah(rows.reduce((a, r) => a + r.stockValue, 0))" tone="selesai" />
     </div>
 
     <DataTable :columns="columns" :rows="rows" search-placeholder="Cari barang atau supplier..." :page-size="15">

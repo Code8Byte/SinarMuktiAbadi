@@ -7,21 +7,21 @@ const props = defineProps({
 })
 
 const MAP = {
-  lunas: ['Lunas', 'bg-emerald-50 text-emerald-700 ring-emerald-200'],
-  dp: ['DP / Sebagian', 'bg-amber-50 text-amber-700 ring-amber-200'],
-  belum: ['Belum Lunas', 'bg-rose-50 text-rose-700 ring-rose-200'],
-  open: ['Open', 'bg-brand-50 text-brand-700 ring-brand-200'],
-  close: ['Close', 'bg-emerald-50 text-emerald-700 ring-emerald-200'],
-  cancel: ['Cancel', 'bg-slate-100 text-slate-600 ring-slate-200'],
-  cash: ['Cash', 'bg-emerald-50 text-emerald-700 ring-emerald-200'],
-  tempo: ['Tempo', 'bg-brand-50 text-brand-700 ring-brand-200'],
-  sudah: ['Sudah Faktur', 'bg-emerald-50 text-emerald-700 ring-emerald-200'],
-  belum_faktur: ['Belum Faktur', 'bg-amber-50 text-amber-700 ring-amber-200'],
-  tanpa: ['Tanpa Faktur', 'bg-slate-100 text-slate-600 ring-slate-200'],
-  jatuh_tempo: ['Jatuh Tempo', 'bg-rose-50 text-rose-700 ring-rose-200'],
+  lunas: ['Lunas', 'bg-olive-50 text-olive-700 ring-olive-300'],
+  dp: ['DP / Sebagian', 'bg-brand-50 text-brand-700 ring-brand-300'],
+  belum: ['Belum Lunas', 'bg-brand-50 text-brand-700 ring-brand-300'],
+  open: ['Open', 'bg-slate-200 text-slate-900 ring-slate-400'],
+  close: ['Close', 'bg-olive-50 text-olive-700 ring-olive-300'],
+  cancel: ['Cancel', 'bg-slate-100 text-slate-500 ring-slate-300'],
+  cash: ['Cash', 'bg-slate-100 text-slate-700 ring-slate-300'],
+  tempo: ['Tempo', 'bg-slate-100 text-slate-700 ring-slate-300'],
+  sudah: ['Sudah Faktur', 'bg-olive-50 text-olive-700 ring-olive-300'],
+  belum_faktur: ['Belum Faktur', 'bg-brand-50 text-brand-700 ring-brand-300'],
+  tanpa: ['Tanpa Faktur', 'bg-slate-100 text-slate-500 ring-slate-300'],
+  jatuh_tempo: ['Jatuh Tempo', 'bg-rust-50 text-rust-700 ring-rust-300'],
 }
 
-const resolved = computed(() => MAP[props.status] || [props.status || '-', 'bg-slate-100 text-slate-600 ring-slate-200'])
+const resolved = computed(() => MAP[props.status] || [props.status || '-', 'bg-slate-100 text-slate-500 ring-slate-300'])
 </script>
 
 <template>

@@ -2,7 +2,7 @@ import { reactive, watch } from 'vue'
 import { company } from '@/config/company'
 import { buildSeed } from './seed'
 
-const STORAGE_KEY = `erp.${company.code}.v3`
+const STORAGE_KEY = `erp.${company.code}.v4`
 
 const COLLECTIONS = [
   'users',

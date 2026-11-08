@@ -78,9 +78,9 @@ const columns = [
 
     <div class="mb-6 grid gap-4 sm:grid-cols-4">
       <StatCard label="Jumlah Invoice" :value="rows.length" />
-      <StatCard label="Total Penjualan" :value="rupiah(rows.reduce((a, r) => a + r.total, 0))" tone="brand" />
-      <StatCard label="Sudah Diterima" :value="rupiah(rows.reduce((a, r) => a + r.paid, 0))" tone="emerald" />
-      <StatCard label="Sisa Piutang" :value="rupiah(rows.reduce((a, r) => a + r.outstanding, 0))" tone="amber" />
+      <StatCard label="Total Penjualan" :value="rupiah(rows.reduce((a, r) => a + r.total, 0))" tone="jalan" />
+      <StatCard label="Sudah Diterima" :value="rupiah(rows.reduce((a, r) => a + r.paid, 0))" tone="selesai" />
+      <StatCard label="Sisa Piutang" :value="rupiah(rows.reduce((a, r) => a + r.outstanding, 0))" tone="perhatian" />
     </div>
 
     <DataTable :columns="columns" :rows="rows" search-placeholder="Cari invoice, customer, atau SO..." :page-size="15">

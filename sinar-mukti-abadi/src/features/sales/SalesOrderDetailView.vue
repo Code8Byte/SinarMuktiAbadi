@@ -37,9 +37,13 @@ function lineTahap(line) {
 }
 
 const sjOpen = ref(false)
+// Parkinson's Law: field yang jarang dipakai disembunyikan supaya jalur umum
+// tinggal dua hal (tanggal + qty) dan tugasnya cepat selesai.
+const sjRincian = ref(false)
 const sjForm = ref({ deliveredAt: today(), vehicle: '', note: '', lines: [] })
 
 function openSj() {
+  sjRincian.value = false
   sjForm.value = {
     deliveredAt: today(),
     vehicle: '',
@@ -282,15 +286,9 @@ const adaAksiInvoice = computed(() => can('invoice.create') && belumDiinvoice.va
 
     <AppModal v-model="sjOpen" title="Buat Surat Jalan" size="lg">
       <form id="sj-form" class="space-y-5" @submit.prevent="submitSj">
-        <div class="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label class="label">Tanggal Kirim</label>
-            <input v-model="sjForm.deliveredAt" class="input" type="date" />
-          </div>
-          <div>
-            <label class="label">Nomor Kendaraan</label>
-            <input v-model.trim="sjForm.vehicle" class="input" />
-          </div>
+        <div>
+          <label class="label">Tanggal Kirim</label>
+          <input v-model="sjForm.deliveredAt" class="input sm:max-w-xs" type="date" />
         </div>
 
         <div class="table-wrap rounded-lg border border-slate-200">
@@ -306,9 +304,18 @@ const adaAksiInvoice = computed(() => can('invoice.create') && belumDiinvoice.va
           </table>
         </div>
 
-        <div>
-          <label class="label">Catatan</label>
-          <input v-model.trim="sjForm.note" class="input" />
+        <button type="button" class="btn-ghost btn-sm -ml-2" @click="sjRincian = !sjRincian">
+          {{ sjRincian ? '− Sembunyikan rincian lain' : '+ Rincian lain (kendaraan, catatan)' }}
+        </button>
+        <div v-if="sjRincian" class="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label class="label">Nomor Kendaraan</label>
+            <input v-model.trim="sjForm.vehicle" class="input" />
+          </div>
+          <div>
+            <label class="label">Catatan</label>
+            <input v-model.trim="sjForm.note" class="input" />
+          </div>
         </div>
       </form>
       <template #footer>

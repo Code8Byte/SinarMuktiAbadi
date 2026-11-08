@@ -68,9 +68,9 @@ function isOverdue(row) {
     <PageHeader title="Piutang Customer" subtitle="Semua cara bayar ada di sini: cash, tempo, dan yang baru bayar DP." />
 
     <div class="mb-6 grid gap-4 sm:grid-cols-3">
-      <StatCard label="Total Piutang" :value="rupiah(all.reduce((a, r) => a + r.outstanding, 0))" tone="amber" />
-      <StatCard label="Invoice Belum Lunas" :value="all.filter((r) => r.status !== 'lunas').length" tone="amber" :hint="'dari ' + all.length + ' invoice'" />
-      <StatCard label="Lewat Jatuh Tempo" :value="all.filter(isOverdue).length" tone="rose" />
+      <StatCard label="Total Piutang" :value="rupiah(all.reduce((a, r) => a + r.outstanding, 0))" tone="perhatian" />
+      <StatCard label="Invoice Belum Lunas" :value="all.filter((r) => r.status !== 'lunas').length" tone="perhatian" :hint="'dari ' + all.length + ' invoice'" />
+      <StatCard label="Lewat Jatuh Tempo" :value="all.filter(isOverdue).length" tone="masalah" />
     </div>
 
     <DataTable :columns="columns" :rows="rows" search-placeholder="Cari invoice atau customer...">

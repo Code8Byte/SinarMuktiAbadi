@@ -5,8 +5,8 @@ defineProps({
   label: { type: String, required: true },
   value: { type: [String, Number], required: true },
   hint: { type: String, default: '' },
-  // 'slate' | 'brand' | 'amber' | 'rose' | 'emerald' — lihat kosakata warna di main.css
-  tone: { type: String, default: 'slate', validator: (v) => TONES.includes(v) },
+  // 'netral' | 'jalan' | 'perhatian' | 'masalah' | 'selesai' — lihat kosakata warna di main.css
+  tone: { type: String, default: 'netral', validator: (v) => TONES.includes(v) },
 })
 </script>
 

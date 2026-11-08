@@ -69,7 +69,7 @@ const sum = (key) => rows.value.reduce((a, r) => a + Number(r[key] || 0), 0)
       <StatCard label="Jumlah Invoice" :value="rows.length" />
       <StatCard label="Total Pembelian" :value="rupiah(sum('total'))" />
       <StatCard label="Sudah Dibayar" :value="rupiah(sum('paid'))" />
-      <StatCard label="Sisa Hutang" :value="rupiah(sum('outstanding'))" tone="amber" />
+      <StatCard label="Sisa Hutang" :value="rupiah(sum('outstanding'))" tone="perhatian" />
     </div>
 
     <DataTable :columns="columns" :rows="rows" search-placeholder="Cari invoice atau supplier..." :page-size="15">

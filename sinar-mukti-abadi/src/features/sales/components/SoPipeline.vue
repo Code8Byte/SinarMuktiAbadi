@@ -46,7 +46,7 @@ const tahap = computed(() => {
   ]
 })
 
-const TONE = { selesai: 'emerald', jalan: 'brand', belum: 'slate' }
+const TONE = { selesai: 'selesai', jalan: 'jalan', belum: 'netral' }
 const IKON = { selesai: '✔', jalan: '◐', belum: '○' }
 </script>
 
