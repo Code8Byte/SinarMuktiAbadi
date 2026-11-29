@@ -32,9 +32,8 @@ async function submit() {
 <template>
   <div class="w-full max-w-[420px] rounded-lg border border-slate-200 bg-white px-8 py-9">
     <div class="mb-7 text-center">
-      <img src="/logo.png" :alt="company.title" class="mx-auto h-auto w-full max-w-[300px]" />
+      <img :src="company.logo" :alt="company.title" class="mx-auto h-auto w-full max-w-[300px]" />
       <h1 class="sr-only">{{ company.title }}</h1>
-      <p class="mt-1 text-sm font-medium text-slate-500">Masuk ke Sistem</p>
     </div>
 
     <form class="space-y-4" @submit.prevent="submit">
@@ -51,7 +50,7 @@ async function submit() {
       <p v-if="error" class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700">{{ error }}</p>
 
       <button class="btn-primary w-full py-2.5" type="submit" :disabled="loading">
-        {{ loading ? 'Memverifikasi...' : 'Masuk ke Sistem' }}
+        {{ loading ? 'Memverifikasi...' : 'Masuk' }}
       </button>
     </form>
 

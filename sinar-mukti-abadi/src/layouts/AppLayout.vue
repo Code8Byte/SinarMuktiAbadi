@@ -45,10 +45,9 @@ async function logout() {
     <header class="no-print sticky top-0 z-30 border-b border-slate-300 bg-surface">
       <div class="mx-auto flex max-w-[1240px] items-center justify-between gap-4 px-4 py-2.5">
         <RouterLink :to="{ name: 'dashboard' }" class="flex min-w-0 shrink-0 items-center gap-2.5">
-          <img src="/logo-icon.png" alt="" class="h-9 w-9 shrink-0" />
+          <img :src="company.icon" alt="" class="h-9 w-9 shrink-0" />
           <div class="min-w-0">
           <div class="truncate text-base font-bold leading-tight text-slate-900">{{ company.title }}</div>
-          <div class="truncate text-xs text-slate-500">{{ company.tagline }}</div>
           </div>
         </RouterLink>
 
@@ -86,7 +85,7 @@ async function logout() {
         </nav>
 
         <div class="hidden shrink-0 items-center gap-2 lg:flex">
-          <span class="text-[13px] font-medium text-slate-700">{{ auth.user?.name }}</span>
+          <RouterLink :to="{ name: 'account' }" class="text-[13px] font-medium text-slate-700 underline-offset-2 hover:underline" title="Akun saya">{{ auth.user?.name }}</RouterLink>
           <span class="border-l border-slate-200 pl-2 text-xs text-slate-500">{{ auth.roleLabel }}</span>
           <button class="btn-secondary btn-sm ml-1" @click="logout">Keluar</button>
         </div>
@@ -111,7 +110,7 @@ async function logout() {
           </template>
         </div>
         <div class="mt-2 flex items-center justify-between border-t border-slate-200 pt-3">
-          <span class="text-[13px] text-slate-700">{{ auth.user?.name }} &middot; {{ auth.roleLabel }}</span>
+          <RouterLink :to="{ name: 'account' }" class="text-[13px] text-slate-700 underline" @click="mobileOpen = false">{{ auth.user?.name }} &middot; {{ auth.roleLabel }}</RouterLink>
           <button class="btn-secondary btn-sm" @click="logout">Keluar</button>
         </div>
       </div>

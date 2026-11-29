@@ -257,3 +257,15 @@ CREATE TABLE IF NOT EXISTS counters (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 SET FOREIGN_KEY_CHECKS = 1;
+
+-- Satu baris per login aktif (halaman Akun: lihat perangkat, keluarkan dari jarak jauh).
+CREATE TABLE IF NOT EXISTS login_sessions (
+  id         CHAR(32)     PRIMARY KEY,
+  user_id    INT UNSIGNED NOT NULL,
+  ip         VARCHAR(45)  NULL,
+  user_agent VARCHAR(255) NULL,
+  created_at DATETIME     NOT NULL,
+  last_seen  DATETIME     NOT NULL,
+  KEY idx_ls_user (user_id),
+  CONSTRAINT fk_ls_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

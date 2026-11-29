@@ -8,6 +8,7 @@ const sma = {
   phone: '',
   npwp: '0301003378877000',
   logo: '/logo.png',
+  icon: '/logo-icon.png',
   city: 'Klaten',
   signer: 'Andreas Purwanto',
   bank: { name: 'BRI KCP DELANGGU-KLATEN', accountNo: '2055 - 01 - 000246 - 30 - 0', accountName: 'SINAR MUKTI ABADI' },
@@ -29,6 +30,8 @@ const st = {
   shortName: 'ST',
   tagline: 'Penjualan Non-PPN',
   npwp: '-',
+  logo: '/logo-st.png',
+  icon: '/logo-icon-st.png',
   bank: null, // rekening SMA atas nama Sinar Mukti Abadi, jangan dipakai untuk ST
   features: {
     purchasing: false,

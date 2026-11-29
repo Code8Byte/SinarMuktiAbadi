@@ -68,6 +68,12 @@ const purchasingRoutes = [
 const appChildren = [
   { path: '', redirect: { name: 'dashboard' } },
   {
+    path: 'akun',
+    name: 'account',
+    component: () => import('@/features/auth/AccountView.vue'),
+    meta: { title: 'Akun Saya' },
+  },
+  {
     path: 'dashboard',
     name: 'dashboard',
     component: () => import('@/features/dashboard/DashboardHost.vue'),
