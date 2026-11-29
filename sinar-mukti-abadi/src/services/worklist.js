@@ -72,6 +72,11 @@ export function worklist() {
   // pekerjaan — sisa nol berarti memang tidak ada yang perlu ditagih.
   const belumLunas = salesInvoiceRows().filter((r) => r.outstanding > 0)
 
+  const nunggak = belumLunas
+    .filter(lewatJatuhTempo)
+    .map(kartuInvoice)
+    .sort((a, b) => b.hariTelat - a.hariTelat)
+
   return {
     dikirim: soAktif
       .filter((so) => so.status === 'open' && (so.lines || []).some((l) => lineRemaining(l) > 0))
@@ -91,9 +96,31 @@ export function worklist() {
       .sort((a, b) => urutTanggal(a.dueDate, b.dueDate)),
 
     // Sudah lewat jatuh tempo. Paling lama telat di atas.
-    nunggak: belumLunas
-      .filter(lewatJatuhTempo)
-      .map(kartuInvoice)
-      .sort((a, b) => b.hariTelat - a.hariTelat),
+    nunggak,
+
+    // Aturan 2026-11-11: dashboard menampilkan nunggak per customer ("nunggak 3x"),
+    // dan ditagih dengan SATU surat tagihan berisi semua nota telatnya.
+    nunggakCustomer: kelompokCustomer(nunggak, belumLunas),
   }
+}
+
+function kelompokCustomer(nunggak, rows) {
+  const per = new Map()
+  nunggak.forEach((c) => {
+    const customerId = rows.find((r) => r.id === c.id)?.customerId
+    const k = per.get(customerId) || {
+      kind: 'customer', id: customerId, customerName: c.customerName,
+      jumlahNunggak: 0, outstanding: 0, hariTelat: 0, invoiceIds: [], invoiceNos: [], sudahDitagihSejak: null,
+    }
+    k.jumlahNunggak += 1
+    k.outstanding += c.outstanding
+    k.hariTelat = Math.max(k.hariTelat, c.hariTelat)
+    k.invoiceIds.push(c.id)
+    k.invoiceNos.push(c.invoiceNo)
+    if (c.sudahDitagihSejak !== null) {
+      k.sudahDitagihSejak = k.sudahDitagihSejak === null ? c.sudahDitagihSejak : Math.min(k.sudahDitagihSejak, c.sudahDitagihSejak)
+    }
+    per.set(customerId, k)
+  })
+  return [...per.values()].sort((a, b) => b.hariTelat - a.hariTelat)
 }

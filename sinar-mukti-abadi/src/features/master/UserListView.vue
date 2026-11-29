@@ -1,4 +1,5 @@
 <script setup>
+import { konfirmasi } from '@/shared/composables/useToast'
 import { computed, ref } from 'vue'
 import PageHeader from '@/shared/components/PageHeader.vue'
 import DataTable from '@/shared/components/DataTable.vue'
@@ -41,41 +42,45 @@ function create() {
 
 function edit(row) {
   editingId.value = row.id
-  form.value = { name: row.name, email: row.email, username: row.username, password: row.password, role: row.role, isActive: row.isActive }
+  form.value = { name: row.name, email: row.email, username: row.username, password: '', role: row.role, isActive: row.isActive }
   open.value = true
 }
 
 function submit() {
   const f = form.value
-  if (!f.name.trim() || !f.username.trim() || !f.password) {
-    toast.error('Nama, username, dan kata sandi wajib diisi.')
+  // Kata sandi kosong saat mengubah = tetap memakai yang lama.
+  if (!f.name.trim() || !f.username.trim() || !f.email.trim() || (!editingId.value && !f.password)) {
+    toast.error('Nama, username, email, dan kata sandi wajib diisi.')
     return
   }
+  if (f.password && f.password.length < 8) return toast.error('Kata sandi minimal 8 karakter.')
   const dup = db.users.find((u) => u.username.toLowerCase() === f.username.toLowerCase() && u.id !== editingId.value)
   if (dup) {
     toast.error('Username sudah dipakai.')
     return
   }
-  if (editingId.value) update('users', editingId.value, { ...f })
-  else insert('users', { ...f })
+  const data = { ...f }
+  if (!data.password) delete data.password
+  if (editingId.value) update('users', editingId.value, data)
+  else insert('users', data)
   toast.success(editingId.value ? 'Pengguna diperbarui.' : 'Pengguna ditambahkan.')
   open.value = false
 }
 
 function toggleActive(row) {
-  if (row.id === auth.userId) {
+  if (row.id === auth.user?.id) {
     toast.error('Tidak bisa menonaktifkan akun sendiri.')
     return
   }
   update('users', row.id, { isActive: !row.isActive })
 }
 
-function hapus(row) {
-  if (row.id === auth.userId) {
+async function hapus(row) {
+  if (row.id === auth.user?.id) {
     toast.error('Tidak bisa menghapus akun sendiri.')
     return
   }
-  if (!confirm(`Hapus pengguna "${row.name}"?`)) return
+  if (!(await konfirmasi(`Hapus pengguna "${row.name}"?`))) return
   remove('users', row.id)
   toast.success('Pengguna dihapus.')
 }
@@ -140,7 +145,7 @@ function hapus(row) {
         </div>
         <div>
           <label class="label">Kata Sandi</label>
-          <input v-model="form.password" class="input" />
+          <input v-model="form.password" class="input" type="password" autocomplete="new-password" :placeholder="editingId ? 'kosongkan bila tidak diganti' : ''" />
         </div>
         <div>
           <label class="label">Role</label>

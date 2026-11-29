@@ -1,9 +1,9 @@
 // Kosakata warna, satu warna satu arti (definisi kelasnya di src/assets/main.css):
 //   netral    = belum mulai / tidak perlu tindakan
-//   jalan     = sedang berjalan, aksi normal   (hitam di atas cream)
-//   perhatian = perlu ditindak                 (burnt orange)
-//   masalah   = telat / salah                  (rust)
-//   selesai   = lunas / tuntas                 (olive)
+//   jalan     = sedang berjalan, aksi normal   (hitam di atas abu)
+//   perhatian = perlu ditindak                 (oranye roda gigi logo)
+//   masalah   = telat / salah                  (merah)
+//   selesai   = lunas / tuntas                 (hijau muda logo)
 //
 // Nama kelasnya WAJIB muncul utuh sebagai teks di file ini. Tailwind memindai teks
 // sumber untuk menentukan kelas mana yang dipertahankan, termasuk kelas di

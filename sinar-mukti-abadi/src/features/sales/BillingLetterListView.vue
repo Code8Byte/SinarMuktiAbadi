@@ -1,4 +1,5 @@
 <script setup>
+import { konfirmasi } from '@/shared/composables/useToast'
 import { computed } from 'vue'
 import PageHeader from '@/shared/components/PageHeader.vue'
 import DataTable from '@/shared/components/DataTable.vue'
@@ -26,8 +27,8 @@ const letterColumns = [
   { key: 'aksi', label: '' },
 ]
 
-function hapus(row) {
-  if (!confirm(`Hapus surat tagihan ${row.letterNo}?`)) return
+async function hapus(row) {
+  if (!(await konfirmasi(`Hapus surat tagihan ${row.letterNo}?`))) return
   deleteBillingLetter(row.id)
   toast.success('Surat tagihan dihapus.')
 }

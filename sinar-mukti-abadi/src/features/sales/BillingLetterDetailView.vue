@@ -1,4 +1,5 @@
 <script setup>
+import { cetak } from '@/shared/utils/cetak'
 import { computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import PageHeader from '@/shared/components/PageHeader.vue'
@@ -17,17 +18,14 @@ function isOverdue(inv) {
   return Boolean(inv.dueDate) && inv.dueDate < letter.value.issuedAt
 }
 
-function cetak() {
-  window.print()
-}
-
 onMounted(() => {
   if (route.query.cetak) setTimeout(cetak, 350)
 })
 
 // Satu surat bisa memuat beberapa invoice; pulang ke SO dari invoice pertama.
 const soAsal = computed(() => {
-  const inv = find('salesInvoices', letter.value?.invoices?.[0]?.salesInvoiceId)
+  const baris = letter.value?.invoices?.find((r) => !r.dibatalkan)
+  const inv = find('salesInvoices', baris?.salesInvoiceId)
   return inv ? find('salesOrders', inv.salesOrderId) : null
 })
 </script>
@@ -45,7 +43,7 @@ const soAsal = computed(() => {
       </PageHeader>
     </div>
 
-    <div class="print-area mx-auto max-w-3xl rounded-lg border border-slate-200 bg-white p-8 shadow-sm">
+    <div class="print-area mx-auto rounded-lg border border-slate-200 bg-white shadow-sm">
       <PrintHeader />
 
       <div class="mt-6 flex justify-between gap-6 text-sm">
@@ -62,31 +60,31 @@ const soAsal = computed(() => {
         <template v-if="customer?.pic"><dt>U/P</dt><dd>: {{ customer.pic }}</dd></template>
       </dl>
 
-      <table class="mt-5 w-full border-collapse text-sm">
+      <table class="nota-tbl mt-5 w-full text-sm">
         <thead>
-          <tr class="border-y border-slate-400 bg-slate-100">
-            <th class="w-10 px-2 py-1.5 text-center font-semibold">No</th>
-            <th class="px-2 py-1.5 text-center font-semibold">No Invoice</th>
-            <th class="px-2 py-1.5 text-center font-semibold">Tanggal</th>
-            <th class="px-2 py-1.5 text-center font-semibold">Tgl. Jatuh Tempo</th>
-            <th class="px-2 py-1.5 text-right font-semibold">Nilai Invoice</th>
-            <th class="px-2 py-1.5 text-center font-semibold">Status Invoice</th>
+          <tr>
+            <th class="w-10 text-center">No</th>
+            <th class="text-center">No Invoice</th>
+            <th class="text-center">Tanggal</th>
+            <th class="text-center">Tgl. Jatuh Tempo</th>
+            <th class="text-right">Nilai Invoice</th>
+            <th class="text-center">Status Invoice</th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="(inv, idx) in letter.invoices" :key="inv.salesInvoiceId" class="border-b border-slate-200">
-            <td class="px-2 py-1.5 text-center">{{ idx + 1 }}</td>
-            <td class="px-2 py-1.5 text-center">{{ shortNumber(inv.invoiceNo) }}</td>
-            <td class="px-2 py-1.5 text-center">{{ tanggal(inv.invoiceDate) }}</td>
-            <td class="px-2 py-1.5 text-center" :class="isOverdue(inv) ? 'text-red-700' : ''">{{ inv.dueDate ? tanggal(inv.dueDate) : '-' }}</td>
-            <td class="px-2 py-1.5 text-right">{{ rupiah(inv.total) }}</td>
-            <td class="px-2 py-1.5 text-center font-semibold text-red-700">{{ isOverdue(inv) ? 'JATUH TEMPO' : '' }}</td>
+          <tr v-for="(inv, idx) in letter.invoices" :key="inv.salesInvoiceId + '-' + idx" :class="inv.dibatalkan ? 'text-slate-400 line-through' : ''">
+            <td class="text-center">{{ idx + 1 }}</td>
+            <td class="text-center">{{ shortNumber(inv.invoiceNo) }}</td>
+            <td class="text-center">{{ tanggal(inv.invoiceDate) }}</td>
+            <td class="text-center" :class="isOverdue(inv) ? 'text-red-700' : ''">{{ inv.dueDate ? tanggal(inv.dueDate) : '-' }}</td>
+            <td class="text-right">{{ rupiah(inv.total) }}</td>
+            <td class="text-center font-semibold" :class="inv.dibatalkan ? 'text-slate-500 no-underline' : 'text-red-700'">{{ inv.dibatalkan ? 'DIBATALKAN' : isOverdue(inv) ? 'JATUH TEMPO' : '' }}</td>
           </tr>
         </tbody>
         <tfoot>
-          <tr class="border-y border-slate-400 bg-slate-100 font-semibold">
-            <td colspan="4" class="px-2 py-1.5 text-center">Total Sisa Hutang</td>
-            <td class="px-2 py-1.5 text-right">{{ rupiah(letter.total) }}</td>
+          <tr class="font-semibold">
+            <td colspan="4" class="text-center">Total Sisa Hutang</td>
+            <td class="text-right">{{ rupiah(letter.total) }}</td>
             <td></td>
           </tr>
         </tfoot>

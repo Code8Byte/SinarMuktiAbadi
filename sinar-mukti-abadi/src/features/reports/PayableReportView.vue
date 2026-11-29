@@ -9,7 +9,7 @@ import { useDateRange } from './useDateRange'
 import { db } from '@/services/db'
 import { purchaseInvoiceRows } from '@/services/purchasing'
 import { rupiah, tanggal, today } from '@/shared/utils/format'
-import { exportCsv } from '@/shared/utils/csv'
+import { unduhExcel, sheetDariKolom } from '@/shared/utils/excel'
 
 const { from, to, inRange } = useDateRange()
 const status = ref('belum')
@@ -42,13 +42,14 @@ const perSupplier = computed(() => {
   })
   return [...map.entries()].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1])
 })
+const unduh = () => unduhExcel(`rekap-hutang${[from.value, to.value].filter(Boolean).map((d) => "_" + d).join("")}.xlsx`, [sheetDariKolom('HUTANG', columns, rows.value)])
 </script>
 
 <template>
   <div>
     <PageHeader title="Rekap Hutang" subtitle="Hutang ke supplier, dikelompokkan dan difilter.">
       <template #actions>
-        <button class="btn-secondary" :disabled="!rows.length" @click="exportCsv('rekap-hutang.csv', columns, rows)">Export CSV</button>
+        <button class="btn-primary" :disabled="!rows.length" @click="unduh">Unduh Excel</button>
       </template>
     </PageHeader>
 

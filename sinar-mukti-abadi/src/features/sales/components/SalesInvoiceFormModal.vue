@@ -19,7 +19,6 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'saved'])
 const toast = useToast()
 
-const LABEL = { sudah: 'Sudah Faktur', belum: 'Belum Faktur', tanpa: 'Tanpa Faktur' }
 
 const soWithPendingSj = computed(() => db.salesOrders.filter((so) => uninvoicedDeliveryNotes(so.id).length))
 
@@ -130,12 +129,6 @@ function submit() {
         <div>
           <label class="label">Tanggal Invoice</label>
           <input v-model="form.invoiceDate" class="input" type="date" />
-        </div>
-        <div>
-          <label class="label">Status Faktur</label>
-          <select v-model="form.fakturStatus" class="input">
-            <option v-for="s in features.fakturStatuses" :key="s" :value="s">{{ LABEL[s] }}</option>
-          </select>
         </div>
         <div>
           <label class="label">No. Faktur (opsional)</label>

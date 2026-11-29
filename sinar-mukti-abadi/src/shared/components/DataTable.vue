@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
 const props = defineProps({
   columns: { type: Array, required: true },
@@ -11,8 +12,14 @@ const props = defineProps({
   rowKey: { type: String, default: 'id' },
 })
 
-const keyword = ref('')
-const page = ref(1)
+// Halaman & kata cari disimpan di URL, jadi tombol Back browser kembali ke halaman yang sama.
+const route = useRoute()
+const router = useRouter()
+const keyword = ref(route.query.q || '')
+const page = ref(Number(route.query.page) || 1)
+watch([page, keyword], ([p, q]) => {
+  router.replace({ query: { ...route.query, page: p > 1 ? p : undefined, q: q || undefined } })
+})
 
 const filtered = computed(() => {
   const k = keyword.value.trim().toLowerCase()
@@ -32,7 +39,8 @@ const paged = computed(() => {
 })
 
 watch([filtered, totalPages], () => {
-  if (page.value > totalPages.value) page.value = totalPages.value
+  // Data bisa belum termuat: jangan potong halaman dari URL selagi daftar masih kosong.
+  if (filtered.value.length && page.value > totalPages.value) page.value = totalPages.value
 })
 
 defineExpose({ filtered })

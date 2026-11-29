@@ -1,14 +1,18 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { konfirmasi } from '@/shared/composables/useToast'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import PageHeader from '@/shared/components/PageHeader.vue'
 import StatusBadge from '@/shared/components/StatusBadge.vue'
 import AppModal from '@/shared/components/AppModal.vue'
-import { find } from '@/services/db'
+import { db, find } from '@/services/db'
 import {
   itemsOf, paymentsOf, invoiceSummary, supplierOf,
-  recordPurchasePayment, deletePurchasePayment, saveItem, deleteItem, itemStock,
+  recordPurchasePayment, deletePurchasePayment, saveItem, deleteItem, itemStock, tahapNota,
 } from '@/services/purchasing'
+import { toneClass } from '@/shared/utils/tone'
+import { labelPembayaran, cashAccountLabel, tempoHari } from '@/services/rekap'
+import { features } from '@/config/company'
 import { rupiah, tanggal, today } from '@/shared/utils/format'
 import { useToast } from '@/shared/composables/useToast'
 import { usePermission } from '@/shared/composables/usePermission'
@@ -18,18 +22,52 @@ const toast = useToast()
 const { can } = usePermission()
 
 const invoice = computed(() => find('purchaseInvoices', route.params.id))
+const supplier = computed(() => supplierOf(invoice.value))
 const summary = computed(() => (invoice.value ? invoiceSummary(invoice.value) : null))
 const items = computed(() => (invoice.value ? itemsOf(invoice.value.id) : []))
-const payments = computed(() => (invoice.value ? paymentsOf(invoice.value.id) : []))
+const payments = computed(() =>
+  invoice.value ? [...paymentsOf(invoice.value.id)].sort((a, b) => String(a.paidAt).localeCompare(String(b.paidAt)) || a.id - b.id) : [],
+)
+const ket = computed(() => labelPembayaran(payments.value, invoice.value?.total || 0))
+const tempo = computed(() => invoice.value?.tempoDays ?? tempoHari(invoice.value?.invoiceDate, invoice.value?.dueDate))
+const overdue = computed(() => summary.value?.outstanding > 0 && invoice.value.dueDate && invoice.value.dueDate < today())
+const itemTotal = computed(() => items.value.reduce((a, i) => a + Number(i.subtotal || 0), 0))
+// Barang dicatat sebelum PPN, jadi dibandingkan dengan DPP nota.
+const selisihBarang = computed(() => (invoice.value?.dpp || 0) - itemTotal.value)
 
+/* Barang: beberapa baris sekaligus, langsung di halaman ini */
+const blankRow = () => ({ name: '', unit: 'pcs', qty: 1, unitPrice: null })
+const rows = ref([blankRow()])
+const draftTotal = computed(() => rows.value.reduce((a, r) => a + Number(r.qty || 0) * Number(r.unitPrice || 0), 0))
+
+function simpanBarang() {
+  const valid = rows.value.filter((r) => r.name.trim() && Number(r.qty) > 0)
+  if (!valid.length) return toast.error('Isi minimal satu barang: nama dan qty.')
+  // Total barang harus pas dengan nilai nota (DPP): kurang atau lebih ditolak.
+  const totalBaru = itemTotal.value + valid.reduce((a, r) => a + Number(r.qty) * Number(r.unitPrice || 0), 0)
+  const dpp = invoice.value.dpp || 0
+  if (totalBaru !== dpp) {
+    return toast.error(`Total barang ${rupiah(totalBaru)} ${totalBaru < dpp ? 'kurang' : 'lebih'} ${rupiah(Math.abs(dpp - totalBaru))} dari nilai nota ${rupiah(dpp)}. Samakan dulu baru bisa disimpan.`)
+  }
+  valid.forEach((r) => saveItem({ ...r, unitPrice: Number(r.unitPrice || 0), purchaseInvoiceId: invoice.value.id }))
+  toast.success(`${valid.length} barang disimpan.`)
+  rows.value = [blankRow()]
+}
+
+async function hapusItem(item) {
+  if (!(await konfirmasi(`Hapus barang "${item.name}"?`))) return
+  const res = deleteItem(item.id)
+  res.ok ? toast.success('Barang dihapus.') : toast.error(res.message)
+}
+
+/* Pembayaran */
 const payOpen = ref(false)
-const payForm = ref({ paidAt: today(), amount: 0, method: 'transfer', note: '' })
-
-const itemOpen = ref(false)
-const itemForm = ref({ name: '', unit: 'pcs', qty: 1, unitPrice: 0 })
+const payForm = ref({})
+const ketBaru = computed(() => (Number(payForm.value.amount) >= summary.value?.outstanding ? 'Lunas' : `DP-${payments.value.length + 1}`))
 
 function openPay() {
-  payForm.value = { paidAt: today(), amount: summary.value.outstanding, method: 'transfer', note: '' }
+  const terakhir = payments.value.at(-1)
+  payForm.value = { paidAt: today(), amount: summary.value.outstanding, cashAccountId: terakhir?.cashAccountId || db.cashAccounts[0]?.id, note: '' }
   payOpen.value = true
 }
 
@@ -40,73 +78,103 @@ function submitPay() {
   payOpen.value = false
 }
 
-function submitItem() {
-  const f = itemForm.value
-  if (!f.name.trim()) return toast.error('Nama barang wajib diisi.')
-  if (Number(f.qty) <= 0) return toast.error('Qty harus lebih dari nol.')
-  saveItem({ ...f, purchaseInvoiceId: invoice.value.id })
-  toast.success('Barang ditambahkan ke invoice ini.')
-  itemForm.value = { name: '', unit: 'pcs', qty: 1, unitPrice: 0 }
-  itemOpen.value = false
-}
+const tahapan = computed(() => {
+  const t = tahapNota(invoice.value, summary.value)
+  const s = summary.value
+  return [
+    { label: 'Nota dicatat', keadaan: 'selesai', ket: tanggal(invoice.value.invoiceDate) },
+    ...(features.inventoryItems ? [{ label: 'Barang', keadaan: t.barangKurang > 0 ? (items.value.length ? 'jalan' : 'belum') : 'selesai', ket: t.barangKurang > 0 ? 'kurang ' + rupiah(t.barangKurang) : 'lengkap' }] : []),
+    { label: 'Dibayar', keadaan: s.outstanding <= 0 ? 'selesai' : s.paid > 0 ? 'jalan' : 'belum', ket: s.outstanding <= 0 ? 'lunas' : s.paid > 0 ? `DP ${rupiah(s.paid)}` : 'belum' },
+  ]
+})
+const TONE = { selesai: 'selesai', jalan: 'jalan', belum: 'netral' }
+const IKON = { selesai: '✔', jalan: '◐', belum: '○' }
+const next = computed(() => tahapNota(invoice.value, summary.value).next)
+const barangEl = ref(null)
+const fokusBarang = () => barangEl.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 
-function hapusItem(item) {
-  if (!confirm(`Hapus barang "${item.name}"?`)) return
-  const res = deleteItem(item.id)
-  res.ok ? toast.success('Barang dihapus.') : toast.error(res.message)
-}
+// Dari tombol "Bayar" di daftar: langsung buka form bayar.
+onMounted(() => {
+  if (route.query.aksi === 'bayar' && invoice.value && summary.value.outstanding > 0 && can('purchase.payment.record')) openPay()
+})
 
-function hapusPayment(p) {
-  if (!confirm('Hapus pembayaran ini?')) return
+async function hapusPayment(p) {
+  if (!(await konfirmasi('Hapus pembayaran ini?'))) return
   deletePurchasePayment(p.id)
   toast.success('Pembayaran dihapus.')
 }
-
-const itemTotal = computed(() => items.value.reduce((a, i) => a + Number(i.subtotal || 0), 0))
 </script>
 
 <template>
-  <div v-if="!invoice" class="card-pad text-center text-slate-500">Invoice tidak ditemukan.</div>
+  <div v-if="!invoice" class="card-pad text-center text-slate-500">Nota tidak ditemukan.</div>
   <div v-else>
-    <PageHeader :title="invoice.invoiceNo" :subtitle="supplierOf(invoice)?.name">
+    <PageHeader :title="'Nota ' + invoice.invoiceNo" :subtitle="supplier?.name">
       <template #actions>
-        <RouterLink class="btn-secondary" :to="{ name: 'purchase-invoices' }">Kembali</RouterLink>
-        <button v-if="can('item.manage')" class="btn-secondary" @click="itemOpen = true">Tambah Barang</button>
-        <button v-if="can('purchase.payment.record')" class="btn-primary" :disabled="summary.outstanding <= 0" @click="openPay">Catat Pembayaran</button>
+        <RouterLink class="btn-secondary" :to="{ name: 'purchase-invoices' }">← Daftar Nota</RouterLink>
       </template>
     </PageHeader>
 
-    <div class="grid gap-6 lg:grid-cols-3">
-      <div class="card-pad lg:col-span-2">
-        <h2 class="mb-4 text-sm font-semibold text-slate-800">Informasi Invoice</h2>
-        <dl class="grid gap-4 text-sm sm:grid-cols-2">
-          <div><dt class="text-slate-500">Supplier</dt><dd class="font-medium">{{ supplierOf(invoice)?.name }}</dd></div>
-          <div><dt class="text-slate-500">Tanggal Invoice</dt><dd class="font-medium">{{ tanggal(invoice.invoiceDate) }}</dd></div>
-          <div><dt class="text-slate-500">Pembayaran</dt><dd><StatusBadge :status="invoice.paymentType" /></dd></div>
-          <div><dt class="text-slate-500">Jatuh Tempo</dt><dd class="font-medium">{{ invoice.dueDate ? tanggal(invoice.dueDate) : '-' }}</dd></div>
-          <div><dt class="text-slate-500">Catatan</dt><dd class="font-medium">{{ invoice.note || '-' }}</dd></div>
-        </dl>
-      </div>
+    <!-- Tahapan + langkah berikutnya, sama seperti halaman SO -->
+    <div class="panel-tone tone-brand mb-3 px-5 py-4 pl-6">
+      <ol class="flex flex-wrap items-stretch gap-y-3">
+        <li v-for="(t, idx) in tahapan" :key="t.label" class="flex min-w-[8.5rem] flex-1 items-center gap-2">
+          <div class="flex min-w-0 flex-col items-start gap-1">
+            <span class="chip-tone" :class="toneClass(TONE[t.keadaan])"><span aria-hidden="true">{{ IKON[t.keadaan] }}</span> {{ idx + 1 }}. {{ t.label }}</span>
+            <span class="truncate pl-1 text-xs text-slate-500">{{ t.ket }}</span>
+          </div>
+          <div v-if="idx < tahapan.length - 1" class="mb-4 hidden h-px flex-1 sm:block" :class="tahapan[idx + 1].keadaan === 'belum' ? 'bg-slate-200' : 'bg-brand-300'" />
+        </li>
+      </ol>
+    </div>
+    <div class="mb-6 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-5 py-3">
+      <span class="text-sm font-semibold text-slate-700">Langkah berikutnya:</span>
+      <button v-if="next === 'barang'" class="btn-primary btn-sm" @click="fokusBarang">Isi barang</button>
+      <button v-if="next !== 'selesai' && summary.outstanding > 0 && can('purchase.payment.record')" class="btn-sm" :class="next === 'bayar' ? 'btn-primary' : 'btn-secondary'" @click="openPay">Bayar supplier</button>
+      <span v-if="next === 'selesai'" class="text-sm font-semibold text-olive-700">Selesai</span>
+    </div>
 
+    <!-- Angka penting di atas -->
+    <div class="mb-6 grid gap-4 sm:grid-cols-3">
       <div class="card-pad">
-        <h2 class="mb-4 text-sm font-semibold text-slate-800">Status Hutang</h2>
-        <div class="space-y-2 text-sm">
-          <div class="flex justify-between"><span class="text-slate-500">DPP</span><span>{{ rupiah(invoice.dpp) }}</span></div>
-          <div class="flex justify-between"><span class="text-slate-500">PPN</span><span>{{ rupiah(invoice.ppn) }}</span></div>
-          <div class="flex justify-between border-t border-slate-200 pt-2 font-semibold"><span>Total</span><span>{{ rupiah(invoice.total) }}</span></div>
-          <div class="flex justify-between"><span class="text-slate-500">Sudah dibayar</span><span class="text-emerald-700">{{ rupiah(summary.paid) }}</span></div>
-          <div class="flex justify-between font-semibold"><span>Sisa</span><span class="text-rose-600">{{ rupiah(summary.outstanding) }}</span></div>
-          <div class="pt-2"><StatusBadge :status="summary.status" /></div>
-        </div>
+        <p class="text-xs text-slate-500">Total nota</p>
+        <p class="text-xl font-semibold">{{ rupiah(invoice.total) }}</p>
+        <p class="text-xs text-slate-500">{{ invoice.ppn ? `termasuk PPN ${rupiah(invoice.ppn)}` : 'tanpa PPN' }}</p>
+      </div>
+      <div class="card-pad">
+        <p class="text-xs text-slate-500">Sudah dibayar</p>
+        <p class="text-xl font-semibold text-olive-700">{{ rupiah(summary.paid) }}</p>
+        <p class="text-xs text-slate-500">{{ payments.length }} kali bayar</p>
+      </div>
+      <div class="card-pad" :class="summary.outstanding > 0 ? 'ring-2 ring-accent-300' : ''">
+        <p class="text-xs text-slate-500">Sisa hutang</p>
+        <p class="text-xl font-semibold" :class="summary.outstanding > 0 ? 'text-rust-700' : 'text-olive-700'">
+          {{ summary.outstanding > 0 ? rupiah(summary.outstanding) : 'Lunas' }}
+        </p>
+        <p class="text-xs" :class="overdue ? 'font-semibold text-rust-700' : 'text-slate-500'">
+          <template v-if="!tempo">Cash</template>
+          <template v-else>Tempo {{ tempo }} hari · jatuh tempo {{ tanggal(invoice.dueDate) }}{{ overdue ? ' (lewat)' : '' }}</template>
+        </p>
       </div>
     </div>
 
-    <div class="mt-6 card">
-      <div class="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-        <div>
-          <h2 class="text-sm font-semibold text-slate-800">Barang pada Invoice Ini</h2>
-          <p class="text-xs text-slate-500">Setiap barang wajib terhubung ke invoice supplier asalnya.</p>
-        </div>
+    <div class="card-pad mb-6">
+      <dl class="grid gap-4 text-sm sm:grid-cols-4">
+        <div><dt class="text-slate-500">Tgl. Nota</dt><dd class="font-medium">{{ tanggal(invoice.invoiceDate) }}</dd></div>
+        <div><dt class="text-slate-500">Supplier</dt><dd class="font-medium">{{ supplier?.code }} · {{ supplier?.name }}</dd></div>
+        <div><dt class="text-slate-500">Rekening supplier</dt><dd class="font-medium">{{ supplier?.bankAccount || '-' }}</dd></div>
+        <div><dt class="text-slate-500">Catatan</dt><dd class="font-medium">{{ invoice.note || '-' }}</dd></div>
+      </dl>
+    </div>
+
+    <!-- 1. Barang -->
+    <div v-if="features.inventoryItems" ref="barangEl" class="card mb-6 scroll-mt-20">
+      <div class="border-b border-slate-200 px-5 py-4">
+        <h2 class="text-sm font-semibold text-slate-800">1 · Barang</h2>
+        <p class="text-xs">
+          <span v-if="selisihBarang > 0" class="font-semibold text-accent-700">Kurang {{ rupiah(selisihBarang) }}</span>
+          <span v-else-if="selisihBarang < 0" class="font-semibold text-rust-700">Lebih {{ rupiah(-selisihBarang) }}</span>
+          <span v-else class="font-semibold text-olive-700">Pas</span>
+        </p>
       </div>
       <div class="table-wrap">
         <table class="tbl">
@@ -123,92 +191,90 @@ const itemTotal = computed(() => items.value.reduce((a, i) => a + Number(i.subto
                 <button v-if="can('item.manage')" class="btn-ghost btn-sm text-rose-600 hover:bg-rose-50" @click="hapusItem(item)">Hapus</button>
               </td>
             </tr>
-            <tr v-if="!items.length"><td colspan="7" class="py-10 text-center text-slate-400">Belum ada barang pada invoice ini.</td></tr>
           </tbody>
-          <tfoot v-if="items.length">
-            <tr><td colspan="4" class="text-right">Total nilai barang</td><td class="text-right">{{ rupiah(itemTotal) }}</td><td colspan="2"></td></tr>
-          </tfoot>
+          <tbody v-if="can('item.manage')" class="bg-slate-50">
+            <tr v-for="(r, idx) in rows" :key="'n' + idx">
+              <td class="text-xs text-slate-400">baru</td>
+              <td><input v-model.trim="r.name" class="input" placeholder="Nama barang" /></td>
+              <td><div class="flex gap-1"><input v-model.number="r.qty" class="input w-20" type="number" min="0" /><input v-model.trim="r.unit" class="input w-20" /></div></td>
+              <td><input v-model.number="r.unitPrice" class="input w-36" type="number" min="0" placeholder="0" /></td>
+              <td class="text-right">{{ rupiah(Number(r.qty || 0) * Number(r.unitPrice || 0)) }}</td>
+              <td></td>
+              <td class="text-right"><button class="btn-ghost btn-sm text-rose-600 hover:bg-rose-50" @click="rows.length > 1 ? rows.splice(idx, 1) : (rows[0] = blankRow())">Hapus</button></td>
+            </tr>
+            <tr>
+              <td colspan="7">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <button class="btn-secondary btn-sm" @click="rows.push(blankRow())">+ Tambah baris</button>
+                  <div class="flex items-center gap-3">
+                    <span class="text-sm text-slate-500">Baris baru: {{ rupiah(draftTotal) }}</span>
+                    <button class="btn-primary btn-sm" @click="simpanBarang">Simpan Barang</button>
+                  </div>
+                </div>
+              </td>
+            </tr>
+          </tbody>
         </table>
       </div>
     </div>
 
-    <div class="mt-6 card">
-      <div class="border-b border-slate-200 px-5 py-4"><h2 class="text-sm font-semibold text-slate-800">Riwayat Pembayaran</h2></div>
+    <!-- 2. Pembayaran -->
+    <div class="card">
+      <div class="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+        <div>
+          <h2 class="text-sm font-semibold text-slate-800">{{ features.inventoryItems ? '2 · ' : '' }}Pembayaran</h2>
+        </div>
+        <button v-if="can('purchase.payment.record') && summary.outstanding > 0" class="btn-secondary btn-sm" @click="openPay">+ Bayar</button>
+      </div>
       <div class="table-wrap">
         <table class="tbl">
-          <thead><tr><th>Tanggal</th><th>Metode</th><th>Catatan</th><th class="text-right">Jumlah</th><th></th></tr></thead>
+          <thead><tr><th>Tanggal</th><th>Ket</th><th>Dari Kas / Bank</th><th>Catatan</th><th class="text-right">Jumlah</th><th></th></tr></thead>
           <tbody>
             <tr v-for="p in payments" :key="p.id">
               <td>{{ tanggal(p.paidAt) }}</td>
-              <td class="capitalize">{{ p.method }}</td>
+              <td><StatusBadge :status="ket.get(p.id) === 'Lunas' ? 'lunas' : 'dp'" :label="ket.get(p.id)" /></td>
+              <td>{{ cashAccountLabel(p) }}</td>
               <td class="text-slate-500">{{ p.note || '-' }}</td>
               <td class="text-right font-medium">{{ rupiah(p.amount) }}</td>
               <td class="text-right">
                 <button v-if="can('purchase.payment.record')" class="btn-ghost btn-sm text-rose-600 hover:bg-rose-50" @click="hapusPayment(p)">Hapus</button>
               </td>
             </tr>
-            <tr v-if="!payments.length"><td colspan="5" class="py-10 text-center text-slate-400">Belum ada pembayaran.</td></tr>
+            <tr v-if="!payments.length"><td colspan="6" class="py-8 text-center text-slate-400">Belum ada.</td></tr>
           </tbody>
         </table>
       </div>
     </div>
 
-    <AppModal v-model="payOpen" title="Catat Pembayaran Hutang" size="sm">
+    <AppModal v-model="payOpen" title="Bayar Supplier" size="sm">
       <form id="pay-form" class="space-y-4" @submit.prevent="submitPay">
+        <p class="rounded-lg bg-slate-50 px-3 py-2 text-sm">
+          Sisa hutang <span class="font-semibold">{{ rupiah(summary.outstanding) }}</span>
+          <template v-if="supplier?.bankAccount"><br /><span class="text-slate-500">Rekening: {{ supplier.bankAccount }}</span></template>
+        </p>
         <div>
           <label class="label">Tanggal Bayar</label>
           <input v-model="payForm.paidAt" class="input" type="date" />
         </div>
         <div>
-          <label class="label">Jumlah (maks. {{ rupiah(summary.outstanding) }})</label>
+          <label class="label">Jumlah</label>
           <input v-model.number="payForm.amount" class="input" type="number" min="0" step="1" />
+          <p class="mt-1 text-xs text-slate-500">{{ ketBaru }}</p>
         </div>
         <div>
-          <label class="label">Metode</label>
-          <select v-model="payForm.method" class="input">
-            <option value="transfer">Transfer</option>
-            <option value="cash">Cash</option>
-            <option value="giro">Giro</option>
+          <label class="label">Dibayar dari</label>
+          <select v-model="payForm.cashAccountId" class="input">
+            <option v-for="a in db.cashAccounts" :key="a.id" :value="a.id">{{ a.code }} · {{ a.name }}</option>
           </select>
         </div>
         <div>
           <label class="label">Catatan</label>
-          <input v-model.trim="payForm.note" class="input" placeholder="DP 30%, cicilan ke-2, dll" />
+          <input v-model.trim="payForm.note" class="input"  />
         </div>
       </form>
       <template #footer>
         <button class="btn-secondary" @click="payOpen = false">Batal</button>
-        <button class="btn-primary" type="submit" form="pay-form">Simpan</button>
-      </template>
-    </AppModal>
-
-    <AppModal v-model="itemOpen" title="Tambah Barang ke Invoice" size="sm">
-      <form id="item-form" class="space-y-4" @submit.prevent="submitItem">
-        <div>
-          <label class="label">Nama Barang</label>
-          <input v-model.trim="itemForm.name" class="input" />
-        </div>
-        <div class="grid grid-cols-2 gap-4">
-          <div>
-            <label class="label">Qty</label>
-            <input v-model.number="itemForm.qty" class="input" type="number" min="0" step="1" />
-          </div>
-          <div>
-            <label class="label">Satuan</label>
-            <input v-model.trim="itemForm.unit" class="input" />
-          </div>
-        </div>
-        <div>
-          <label class="label">Harga Satuan (manual)</label>
-          <input v-model.number="itemForm.unitPrice" class="input" type="number" min="0" step="1" />
-        </div>
-        <p class="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
-          Subtotal: <span class="font-semibold">{{ rupiah(Number(itemForm.qty || 0) * Number(itemForm.unitPrice || 0)) }}</span>
-        </p>
-      </form>
-      <template #footer>
-        <button class="btn-secondary" @click="itemOpen = false">Batal</button>
-        <button class="btn-primary" type="submit" form="item-form">Simpan</button>
+        <button class="btn-primary" type="submit" form="pay-form">Simpan Pembayaran</button>
       </template>
     </AppModal>
   </div>

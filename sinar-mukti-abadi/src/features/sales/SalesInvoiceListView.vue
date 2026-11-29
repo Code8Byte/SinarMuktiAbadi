@@ -1,4 +1,5 @@
 <script setup>
+import { konfirmasi } from '@/shared/composables/useToast'
 import { computed, ref } from 'vue'
 import PageHeader from '@/shared/components/PageHeader.vue'
 import DataTable from '@/shared/components/DataTable.vue'
@@ -7,7 +8,7 @@ import EmptyState from '@/shared/components/EmptyState.vue'
 import SalesInvoiceFormModal from './components/SalesInvoiceFormModal.vue'
 import ReceivablePaymentModal from './components/ReceivablePaymentModal.vue'
 import { db } from '@/services/db'
-import { salesInvoiceRows, deleteSalesInvoice, uninvoicedDeliveryNotes, setFakturStatus } from '@/services/sales'
+import { salesInvoiceRows, deleteSalesInvoice, uninvoicedDeliveryNotes } from '@/services/sales'
 import { rupiah, tanggal } from '@/shared/utils/format'
 import { features } from '@/config/company'
 import { useToast } from '@/shared/composables/useToast'
@@ -59,16 +60,8 @@ function openPay(row) {
   payOpen.value = true
 }
 
-// Faktur pajak jalannya sendiri, tidak terikat pembayaran: tetap bisa diubah
-// walau invoicenya sudah lunas.
-function toggleFaktur(row) {
-  const next = row.fakturStatus === 'sudah' ? 'belum' : 'sudah'
-  const res = setFakturStatus(row.id, next)
-  res.ok ? toast.success(`Faktur pajak ${row.invoiceNo}: ${next}.`) : toast.error(res.message)
-}
-
-function hapus(row) {
-  if (!confirm(`Hapus invoice ${row.invoiceNo}?`)) return
+async function hapus(row) {
+  if (!(await konfirmasi(`Hapus invoice ${row.invoiceNo}?`))) return
   const res = deleteSalesInvoice(row.id)
   res.ok ? toast.success('Invoice dihapus.') : toast.error(res.message)
 }
@@ -102,15 +95,8 @@ function hapus(row) {
       </template>
       <template #cell-invoiceDate="{ row }">{{ tanggal(row.invoiceDate) }}</template>
       <template #cell-fakturStatus="{ row }">
-        <button
-          v-if="features.ppn && can('invoice.edit')"
-          class="btn-ghost btn-sm !px-1.5"
-          :title="'Klik untuk menandai ' + (row.fakturStatus === 'sudah' ? 'belum' : 'sudah') + ' faktur'"
-          @click="toggleFaktur(row)"
-        >
-          <StatusBadge :status="row.fakturStatus === 'belum' ? 'belum_faktur' : row.fakturStatus" />
-        </button>
-        <StatusBadge v-else :status="row.fakturStatus === 'belum' ? 'belum_faktur' : row.fakturStatus" />
+        <!-- Faktur ditandai di halaman SO, bukan per invoice. -->
+        <StatusBadge :status="row.fakturStatus === 'belum' ? 'belum_faktur' : row.fakturStatus" />
       </template>
       <template #cell-paymentType="{ row }"><StatusBadge :status="row.paymentType" /></template>
       <template #cell-dueDate="{ row }">{{ row.dueDate ? tanggal(row.dueDate) : '-' }}</template>

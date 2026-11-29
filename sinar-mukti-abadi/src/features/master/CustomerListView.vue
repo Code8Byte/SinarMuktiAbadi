@@ -1,4 +1,5 @@
 <script setup>
+import { konfirmasi } from '@/shared/composables/useToast'
 import { computed, ref } from 'vue'
 import PageHeader from '@/shared/components/PageHeader.vue'
 import DataTable from '@/shared/components/DataTable.vue'
@@ -51,8 +52,8 @@ function submit() {
   open.value = false
 }
 
-function hapus(row) {
-  if (!confirm(`Hapus customer "${row.name}"?`)) return
+async function hapus(row) {
+  if (!(await konfirmasi(`Hapus customer "${row.name}"?`))) return
   const res = deleteCustomer(row.id)
   res.ok ? toast.success('Customer dihapus.') : toast.error(res.message)
 }

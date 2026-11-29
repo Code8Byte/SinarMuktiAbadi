@@ -1,5 +1,6 @@
 import { db, insert, update, remove, find, nextId } from './db'
 import { computePaymentStatus, outstanding, sumPayments } from '@/shared/utils/payment'
+import { addDaysIso, tempoHari } from './rekap'
 import { features } from '@/config/company'
 
 export const PPN_RATE = 0.11
@@ -25,15 +26,39 @@ export function invoiceSummary(invoice) {
   }
 }
 
+// Langkah berikutnya satu nota: isi barang dulu sampai pas dengan nilai nota (sebelum PPN),
+// lalu bayar. Barang hanya diwajibkan bila fitur barang aktif.
+export function tahapNota(inv, summary = invoiceSummary(inv)) {
+  const itemTotal = itemsOf(inv.id).reduce((a, i) => a + Number(i.subtotal || 0), 0)
+  const barangKurang = features.inventoryItems ? Math.max(0, Number(inv.dpp || 0) - itemTotal) : 0
+  const next = barangKurang > 0 ? 'barang' : summary.outstanding > 0 ? 'bayar' : 'selesai'
+  return { itemTotal, barangKurang, next }
+}
+
 export function purchaseInvoiceRows() {
   return db.purchaseInvoices.map((inv) => {
     const s = invoiceSummary(inv)
     return {
       ...inv,
+      tempoDays: inv.tempoDays ?? tempoHari(inv.invoiceDate, inv.dueDate),
       supplierName: supplierOf(inv)?.name || '-',
       itemCount: itemsOf(inv.id).length,
       ...s,
+      ...tahapNota(inv, s),
     }
+  })
+}
+
+// Sheet SUPPLIER di Excel customer: jumlah invoice, hutang, pembayaran, hutang akhir.
+export function hutangPerSupplier() {
+  const rows = purchaseInvoiceRows()
+  return db.suppliers.map((s) => {
+    const mine = rows.filter((r) => r.supplierId === s.id)
+    const total = mine.reduce((a, r) => a + r.total, 0)
+    const paid = mine.reduce((a, r) => a + r.paid, 0)
+    const belum = mine.filter((r) => r.outstanding > 0)
+    const jt = belum.map((r) => r.dueDate).filter(Boolean).sort()[0] || ''
+    return { ...s, invoiceCount: mine.length, total, paid, outstanding: total - paid, openCount: belum.length, nextDue: jt, invoices: mine }
   })
 }
 
@@ -57,11 +82,23 @@ export function computeTotals(dpp, ppnEnabled) {
   return { dpp: base, ppn, total: base + ppn }
 }
 
+// Aturan 2026-11-11: PPN pembelian ikut supplier. Supplier lama tanpa penanda
+// dianggap kena PPN supaya perilakunya tidak berubah.
+export function supplierKenaPpn(supplier) {
+  return supplier?.kenaPpn !== false
+}
+
 export function savePurchaseInvoice(payload, id) {
-  // PPN tidak lagi bisa dipilih per invoice: ikut setting perusahaan.
-  const totals = computeTotals(payload.dpp, features.ppn)
-  const data = { ...payload, ppnEnabled: features.ppn, ...totals }
-  if (payload.paymentType === 'cash') data.dueDate = ''
+  // PPN tidak dipilih per invoice: ikut penanda supplier-nya.
+  const ppnEnabled = supplierKenaPpn(find('suppliers', payload.supplierId))
+  const totals = computeTotals(payload.dpp, ppnEnabled)
+  // Ikut Excel customer: tempo diisi dalam hari, jatuh tempo dihitung. 0 hari = cash.
+  const tempoDays = Math.max(0, Math.round(Number(payload.tempoDays || 0)))
+  const data = {
+    ...payload, ppnEnabled, ...totals, tempoDays,
+    paymentType: tempoDays > 0 ? 'tempo' : 'cash',
+    dueDate: tempoDays > 0 ? addDaysIso(payload.invoiceDate, tempoDays) : '',
+  }
   return id ? update('purchaseInvoices', id, data) : insert('purchaseInvoices', data)
 }
 
@@ -96,6 +133,7 @@ export function recordPurchasePayment(payload) {
   const sisa = invoiceSummary(invoice).outstanding
   if (Number(payload.amount) <= 0) return { ok: false, message: 'Jumlah pembayaran harus lebih dari nol.' }
   if (Number(payload.amount) > sisa) return { ok: false, message: 'Jumlah pembayaran melebihi sisa hutang.' }
+  if (!find('cashAccounts', payload.cashAccountId)) return { ok: false, message: 'Pilih dibayar dari kas/bank mana.' }
   insert('purchasePayments', { ...payload, purchaseInvoiceId: Number(payload.purchaseInvoiceId) })
   return { ok: true }
 }

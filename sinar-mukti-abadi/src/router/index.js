@@ -7,19 +7,19 @@ const purchasingRoutes = [
     path: 'pembelian/invoice',
     name: 'purchase-invoices',
     component: () => import('@/features/purchasing/PurchaseInvoiceListView.vue'),
-    meta: { title: 'Invoice Supplier', capabilities: ['purchase.invoice.manage'], feature: 'purchasing' },
+    meta: { title: 'Pembelian', capabilities: ['purchase.invoice.manage'], feature: 'purchasing' },
   },
   {
     path: 'pembelian/invoice/:id',
     name: 'purchase-invoice-detail',
     component: () => import('@/features/purchasing/PurchaseInvoiceDetailView.vue'),
-    meta: { title: 'Detail Invoice Supplier', capabilities: ['purchase.invoice.manage', 'purchase.payment.record'], feature: 'purchasing' },
+    meta: { title: 'Nota Supplier', capabilities: ['purchase.invoice.manage', 'purchase.payment.record'], feature: 'purchasing' },
   },
   {
     path: 'pembelian/input-barang',
     name: 'item-entry',
-    component: () => import('@/features/purchasing/ItemEntryView.vue'),
-    meta: { title: 'Input Barang', capabilities: ['item.manage'], feature: 'inventoryItems' },
+    // Input barang sekarang langsung di halaman nota supplier.
+    redirect: { name: 'purchase-invoices' },
   },
   {
     path: 'pembelian/hutang',
@@ -32,6 +32,12 @@ const purchasingRoutes = [
     name: 'suppliers',
     component: () => import('@/features/master/SupplierListView.vue'),
     meta: { title: 'Master Supplier', capabilities: ['supplier.manage'], feature: 'purchasing' },
+  },
+  {
+    path: 'master/kas-bank',
+    name: 'cash-accounts',
+    component: () => import('@/features/master/CashAccountListView.vue'),
+    meta: { title: 'Kas & Bank', capabilities: ['customer.manage'] },
   },
   {
     path: 'master/barang',

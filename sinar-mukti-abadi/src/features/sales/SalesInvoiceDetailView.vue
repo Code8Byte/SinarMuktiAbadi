@@ -1,8 +1,9 @@
 <script setup>
+import { konfirmasi } from '@/shared/composables/useToast'
+import { cetak } from '@/shared/utils/cetak'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import PageHeader from '@/shared/components/PageHeader.vue'
-import PrintHeader from '@/shared/components/PrintHeader.vue'
 import StatusBadge from '@/shared/components/StatusBadge.vue'
 import AppModal from '@/shared/components/AppModal.vue'
 import { find } from '@/services/db'
@@ -12,9 +13,11 @@ import {
   customerOf, salesInvoiceSummary, receivablePaymentsOf,
   deleteReceivablePayment,
 } from '@/services/sales'
-import { rupiah, tanggal, tanggalPanjang } from '@/shared/utils/format'
+import { rupiah, tanggal, tanggalPanjang, terbilang } from '@/shared/utils/format'
+const angka = (n) => Number(n || 0).toLocaleString('id-ID') // sample nota: tanpa "Rp"
 import { useToast } from '@/shared/composables/useToast'
 import { usePermission } from '@/shared/composables/usePermission'
+import { cashAccountLabel } from '@/services/rekap'
 
 const route = useRoute()
 const toast = useToast()
@@ -26,7 +29,6 @@ const so = computed(() => (invoice.value ? find('salesOrders', invoice.value.sal
 const summary = computed(() => (invoice.value ? salesInvoiceSummary(invoice.value) : null))
 const payments = computed(() => (invoice.value ? receivablePaymentsOf(invoice.value.id) : []))
 
-const FAKTUR_LABEL = { sudah: 'Sudah Faktur', belum: 'Belum Faktur', tanpa: 'Tanpa Faktur' }
 
 const lines = computed(() => {
   if (!invoice.value || !so.value) return []
@@ -66,14 +68,10 @@ function openPay() {
   payOpen.value = true
 }
 
-function hapusPay(p) {
-  if (!confirm('Hapus pembayaran ini?')) return
+async function hapusPay(p) {
+  if (!(await konfirmasi('Hapus pembayaran ini?'))) return
   deleteReceivablePayment(p.id)
   toast.success('Pembayaran dihapus.')
-}
-
-function cetak() {
-  window.print()
 }
 
 // Dibuka dari tombol Cetak di halaman SO: langsung munculkan dialog cetak.
@@ -96,67 +94,57 @@ onMounted(() => {
       </PageHeader>
     </div>
 
-    <div class="print-area mx-auto max-w-3xl rounded-lg border border-slate-200 bg-white p-8 shadow-sm">
-      <PrintHeader doc-title="Invoice" :doc-number="invoice.invoiceNo" />
+    <div class="print-area mx-auto rounded-lg border border-slate-200 bg-white shadow-sm">
+      <!-- Tata letak mengikuti SAMPLE NOTA.xls sel per sel. -->
+      <div class="flex items-start justify-between">
+        <img v-if="company.logo" :src="company.logo" :alt="company.title" class="h-12 w-auto" />
+        <p class="text-base font-bold">INVOICE</p>
+      </div>
+      <p class="mt-1">{{ company.address }}</p>
 
-      <div class="mt-6 grid grid-cols-2 gap-6 text-sm">
-        <div>
-          <p><span class="text-slate-500">Kepada:</span> <span class="font-semibold text-slate-900">{{ customer?.name }}</span></p>
-          <p><span class="text-slate-500">Alamat:</span> {{ customer?.address || '-' }}</p>
-          <p v-if="customer?.npwp && customer.npwp !== '-'"><span class="text-slate-500">NPWP:</span> {{ customer.npwp }}</p>
-        </div>
-        <div class="text-right">
-          <p><span class="text-slate-500">Tanggal:</span> {{ tanggalPanjang(invoice.invoiceDate) }}</p>
-          <p><span class="text-slate-500">No. SO:</span> {{ so?.soNo }}</p>
-          <p v-if="so?.poNo"><span class="text-slate-500">No. PO:</span> {{ so.poNo }}</p>
-          <p><span class="text-slate-500">Pembayaran:</span> {{ invoice.paymentType === 'cash' ? 'Cash' : 'Tempo' }}</p>
-          <p v-if="invoice.dueDate"><span class="text-slate-500">Jatuh Tempo:</span> {{ tanggal(invoice.dueDate) }}</p>
-          <p><span class="text-slate-500">Faktur:</span> {{ FAKTUR_LABEL[invoice.fakturStatus] }}</p>
-        </div>
+      <!-- Label | ":" | isi. Isi panjang (alamat) membungkus rata di bawah isinya sampai tepi kanan. -->
+      <div class="mt-1 grid grid-cols-[4.5rem_auto_1fr] gap-x-1">
+        <span>No Nota</span><span>:</span>
+        <span class="flex justify-between gap-4"><span>{{ invoice.invoiceNo }}</span><span v-if="company.npwp && company.npwp !== '-'" class="w-[42%]">NPWP : {{ company.npwp }}</span></span>
+        <span>Kepada</span><span>:</span>
+        <span class="flex justify-between gap-4"><span>{{ customer?.name }}</span><span v-if="customer?.pic" class="w-[42%]">Up. {{ customer.pic }}</span></span>
+        <span>Alamat</span><span>:</span><span>{{ customer?.address || '-' }}</span>
+        <span>No. PO</span><span>:</span><span>{{ so?.poNo || '-' }}</span>
       </div>
 
-      <table class="mt-6 w-full border-collapse text-sm">
+      <table class="nota-tbl mt-1 w-full">
+        <colgroup><col class="w-12" /><col /><col class="w-24" /><col class="w-32" /><col class="w-32" /></colgroup>
         <thead>
-          <tr class="border-y border-slate-300 bg-slate-50">
-            <th class="w-10 px-2 py-2 text-left font-semibold">No</th>
-            <th class="px-2 py-2 text-left font-semibold">Deskripsi</th>
-            <th class="w-24 px-2 py-2 text-right font-semibold">Qty</th>
-            <th class="w-32 px-2 py-2 text-right font-semibold">Harga</th>
-            <th class="w-36 px-2 py-2 text-right font-semibold">Jumlah</th>
-          </tr>
+          <tr><th>No</th><th>Nama Barang</th><th>Qty</th><th>Satuan (Rp.)</th><th>Jumlah (Rp.)</th></tr>
         </thead>
         <tbody>
-          <tr v-for="(l, idx) in lines" :key="idx" class="border-b border-slate-200">
-            <td class="px-2 py-2">{{ idx + 1 }}</td>
-            <td class="px-2 py-2">{{ l.description }}</td>
-            <td class="px-2 py-2 text-right">{{ l.qty }} {{ l.unit }}</td>
-            <td class="px-2 py-2 text-right">{{ rupiah(l.unitPrice) }}</td>
-            <td class="px-2 py-2 text-right">{{ rupiah(l.qty * l.unitPrice) }}</td>
+          <tr v-for="(l, idx) in lines" :key="idx">
+            <td class="text-center">{{ idx + 1 }}</td>
+            <td>{{ l.description }}</td>
+            <td class="text-center">{{ l.qty }} {{ l.unit }}</td>
+            <td class="text-right">{{ angka(l.unitPrice) }}</td>
+            <td class="text-right">{{ angka(l.qty * l.unitPrice) }}</td>
+          </tr>
+          <tr>
+            <td colspan="3" :rowspan="invoice.ppnEnabled ? 2 : 1" class="nota-lepas align-top">Terbilang : {{ terbilang(invoice.total) }}</td>
+            <th class="text-right">Subtotal</th><th class="text-right">{{ angka(invoice.dpp) }}</th>
+          </tr>
+          <tr v-if="invoice.ppnEnabled"><th class="text-right">PPN</th><th class="text-right">{{ angka(invoice.ppn) }}</th></tr>
+          <tr>
+            <td colspan="3" class="nota-lepas">{{ company.city }}, {{ tanggalPanjang(invoice.invoiceDate) }}</td>
+            <th class="text-right">Grand Total</th><th class="text-right">{{ angka(invoice.total) }}</th>
           </tr>
         </tbody>
       </table>
 
-      <div class="mt-4 flex justify-end">
-        <div class="w-64 space-y-1 text-sm">
-          <div class="flex justify-between"><span class="text-slate-500">DPP</span><span>{{ rupiah(invoice.dpp) }}</span></div>
-          <div v-if="invoice.ppnEnabled" class="flex justify-between"><span class="text-slate-500">PPN 11%</span><span>{{ rupiah(invoice.ppn) }}</span></div>
-          <div class="flex justify-between border-t border-slate-300 pt-1 text-base font-bold"><span>Total</span><span>{{ rupiah(invoice.total) }}</span></div>
-          <div class="no-print flex justify-between"><span class="text-slate-500">Dibayar</span><span>{{ rupiah(summary.paid) }}</span></div>
-          <div class="no-print flex justify-between font-semibold"><span>Sisa Tagihan</span><span>{{ rupiah(summary.outstanding) }}</span></div>
-        </div>
-      </div>
+      <p class="mt-14">{{ company.signer }}</p>
+      <p v-if="company.bank" class="mt-1">Bank : {{ company.bank.name }} A/C : {{ company.bank.accountNo }} A/N : {{ company.bank.accountName }}</p>
+      <p v-if="invoice.note" class="no-print mt-2">Catatan: {{ invoice.note }}</p>
+    </div>
 
-      <p v-if="invoice.note" class="mt-4 text-sm text-slate-600"><span class="font-medium">Catatan:</span> {{ invoice.note }}</p>
-
-      <div class="mt-12 flex items-start justify-between gap-6 text-sm">
-        <div v-if="company.bank">
-          <p class="text-slate-500">Pembayaran ke:</p>
-          <p>Rekening atas Nama: <span class="font-semibold">{{ company.bank.accountName }}</span></p>
-          <p>Nomor Rekening: <span class="font-semibold">{{ company.bank.accountNo }}</span></p>
-          <p>Nama Bank: <span class="font-semibold">{{ company.bank.name }}</span></p>
-        </div>
-        <div class="ml-auto w-56 text-center"><p>Hormat Kami</p><p class="mt-16 font-bold">{{ company.signer || '(.....................)' }}</p></div>
-      </div>
+    <div class="no-print mx-auto mt-3 flex justify-end gap-6 text-sm">
+      <span>Dibayar: {{ rupiah(summary.paid) }}</span>
+      <span class="font-semibold">Sisa Tagihan: {{ rupiah(summary.outstanding) }}</span>
     </div>
 
     <div class="no-print mt-6 card">
@@ -166,11 +154,11 @@ onMounted(() => {
       </div>
       <div class="table-wrap">
         <table class="tbl">
-          <thead><tr><th>Tanggal</th><th>Metode</th><th>Bukti</th><th>Catatan</th><th class="text-right">Jumlah</th><th></th></tr></thead>
+          <thead><tr><th>Tanggal</th><th>Kas / Bank</th><th>Bukti</th><th>Catatan</th><th class="text-right">Jumlah</th><th></th></tr></thead>
           <tbody>
             <tr v-for="p in payments" :key="p.id">
               <td>{{ tanggal(p.paidAt) }}</td>
-              <td class="capitalize">{{ p.method }}</td>
+              <td>{{ cashAccountLabel(p) }}</td>
               <td>
                 <button v-if="p.bukti" class="inline-flex items-center gap-1.5" @click="lihatBukti(p.bukti)">
                   <img :src="p.bukti" alt="" class="h-8 w-8 rounded object-cover ring-1 ring-slate-300" />

@@ -6,7 +6,8 @@ Aplikasi web internal CV Sinar Mukti Abadi. Vue 3 (JavaScript), Pinia, Vue Route
 
 ```bash
 npm install
-npm run dev     # http://localhost:5173
+npm run demo    # MySQL + API PHP (Laragon) + Vite sekaligus, untuk presentasi
+npm run dev     # hanya Vite; MySQL dan API harus sudah jalan
 npm run build   # hasil: dist/
 ```
 
@@ -26,11 +27,10 @@ Profil perusahaan (nama, alamat, NPWP) dan fitur aktif ada di `src/config/compan
 
 ## Deploy
 
-Unggah seluruh isi `dist/` (termasuk `.htaccess` untuk SPA fallback) ke `public_html` domain sinarmuktiabadi.my.id.
-Gunakan FTPS dengan host `server4.hostdata.id`, karena sertifikat TLS server terdaftar atas nama itu, bukan `ftp.sinarmuktiabadi.my.id`.
+Hosting: IDCloudHost (sejak 29-11-2026; server lama `server4.hostdata.id` tidak dipakai lagi).
+Unggah seluruh isi `dist/` (termasuk `.htaccess` untuk SPA fallback) dan folder `api/` ke `public_html` domain sinarmuktiabadi.my.id.
 Kredensial jangan disimpan di repo.
 
 ## Penyimpanan data
 
-Belum ada backend. Data disimpan di `localStorage` browser dan diisi data contoh saat pertama dibuka.
-Lapisan akses data terpusat di `src/services/`.
+Data di MySQL lewat API PHP di `api/` (lihat `api/config.example.php`). Logika bisnis tetap di browser (`src/services/`).

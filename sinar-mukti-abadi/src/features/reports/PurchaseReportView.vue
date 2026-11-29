@@ -8,7 +8,8 @@ import ReportFilters from './ReportFilters.vue'
 import { useDateRange } from './useDateRange'
 import { purchaseInvoiceRows } from '@/services/purchasing'
 import { rupiah, tanggal } from '@/shared/utils/format'
-import { exportCsv } from '@/shared/utils/csv'
+import { unduhExcel, sheetDariKolom } from '@/shared/utils/excel'
+import { sheetsPembelian } from '@/services/rekap'
 
 const { from, to, inRange } = useDateRange()
 const status = ref('semua')
@@ -35,13 +36,14 @@ const columns = [
 ]
 
 const sum = (key) => rows.value.reduce((a, r) => a + Number(r[key] || 0), 0)
+const unduh = () => unduhExcel(`rekap-pembelian${[from.value, to.value].filter(Boolean).map((d) => "_" + d).join("")}.xlsx`, sheetsPembelian(rows.value))
 </script>
 
 <template>
   <div>
     <PageHeader title="Rekap Pembelian" subtitle="Seluruh invoice supplier beserta status pembayarannya.">
       <template #actions>
-        <button class="btn-secondary" :disabled="!rows.length" @click="exportCsv('rekap-pembelian.csv', columns, rows)">Export CSV</button>
+        <button class="btn-primary" :disabled="!rows.length" @click="unduh">Unduh Excel</button>
       </template>
     </PageHeader>
 

@@ -37,3 +37,22 @@ export function addDays(dateStr, days) {
   return d.toISOString().slice(0, 10)
 }
 
+
+const SATUAN = ['', 'Satu', 'Dua', 'Tiga', 'Empat', 'Lima', 'Enam', 'Tujuh', 'Delapan', 'Sembilan', 'Sepuluh', 'Sebelas']
+function eja(n) {
+  if (n < 12) return SATUAN[n]
+  if (n < 20) return eja(n - 10) + ' Belas'
+  if (n < 100) return (eja(Math.floor(n / 10)) + ' Puluh ' + eja(n % 10)).trim()
+  if (n < 200) return ('Seratus ' + eja(n - 100)).trim()
+  if (n < 1000) return (eja(Math.floor(n / 100)) + ' Ratus ' + eja(n % 100)).trim()
+  if (n < 2000) return ('Seribu ' + eja(n - 1000)).trim()
+  for (const [v, nama] of [[1e12, 'Triliun'], [1e9, 'Miliar'], [1e6, 'Juta'], [1e3, 'Ribu']]) {
+    if (n >= v) return (eja(Math.floor(n / v)) + ' ' + nama + ' ' + eja(n % v)).trim()
+  }
+}
+
+// 1398600 -> "Satu Juta Tiga Ratus Sembilan Puluh Delapan Ribu Enam Ratus Rupiah"
+export function terbilang(n) {
+  n = Math.round(Number(n) || 0)
+  return (n === 0 ? 'Nol' : eja(n)) + ' Rupiah'
+}

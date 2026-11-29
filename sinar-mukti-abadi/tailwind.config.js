@@ -3,35 +3,39 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Skala `slate` SENGAJA di-override jadi netral hangat, bukan abu-abu kebiruan
-        // bawaan Tailwind. Seluruh view sudah memakai slate-*, jadi satu blok ini
-        // mengubah warna seluruh aplikasi jadi cream/hitam tanpa menyentuh view.
-        // slate-100 = cream yang diminta, slate-900 = hitam yang diminta.
+        // Palet ikut logo CV Sinar Mukti Abadi: hijau #00A651, hijau muda #8DC63F,
+        // hitam, dan oranye roda gigi. `slate` di-override jadi abu netral supaya
+        // seluruh view (yang memakai slate-*) ikut tanpa disentuh.
         slate: {
-          50: '#faf8f3', 100: '#f3eee3', 200: '#e6ded0', 300: '#d2c8b6',
-          400: '#a9a096', 500: '#7d7669', 600: '#5c564c', 700: '#403b34',
-          800: '#2a2621', 900: '#111111',
+          50: '#f8faf8', 100: '#f1f4f1', 200: '#e2e8e2', 300: '#cbd4cb',
+          400: '#98a398', 500: '#6a746a', 600: '#4b534b', 700: '#333933',
+          800: '#212521', 900: '#111311',
         },
-        // Aksen: burnt orange. Tombol, tab aktif, dan arti "perlu perhatian".
+        // Aksen utama: hijau logo. Tombol, menu aktif, tautan.
         brand: {
-          50: '#fdf4ef', 100: '#fbe6d9', 200: '#f6c8ad', 300: '#efa37a',
-          400: '#e67845', 500: '#d9541e', 600: '#c04517', 700: '#9e3714',
-          800: '#7c2d13', 900: '#632611',
+          50: '#e8f7ee', 100: '#c9ecd7', 200: '#95d9b0', 300: '#5cc486',
+          400: '#22b061', 500: '#00a651', 600: '#008f45', 700: '#00753a',
+          800: '#005c2e', 900: '#004725',
         },
-        // Arti "selesai/lunas". Hijau diredam supaya menyatu dengan cream.
+        // Arti "selesai/lunas": hijau muda logo.
         olive: {
-          50: '#f3f7f0', 100: '#e3ecdd', 200: '#c6d9bc', 300: '#9dbf8d',
-          400: '#74a35f', 500: '#4d7c3f', 600: '#3f6833', 700: '#33522a',
-          800: '#2a4123', 900: '#23361e',
+          50: '#f3f9ea', 100: '#e4f2cf', 200: '#cbe6a3', 300: '#aed673',
+          400: '#8dc63f', 500: '#72a82c', 600: '#5a8822', 700: '#476b1c',
+          800: '#39551a', 900: '#2f4618',
         },
-        // Arti "masalah/telat". Merah tua, sengaja jelas beda dari burnt orange.
+        // Arti "perlu perhatian": oranye roda gigi di logo.
+        accent: {
+          50: '#fef5ea', 100: '#fde6c8', 200: '#fbcb8f', 300: '#f9ae56',
+          400: '#f7941d', 500: '#e07d0b', 600: '#bb6508', 700: '#94500a',
+          800: '#78410d', 900: '#63370e',
+        },
+        // Arti "masalah/telat": merah tua.
         rust: {
           50: '#fdf3f2', 100: '#fbe2df', 200: '#f6c2bc', 300: '#ec948a',
           400: '#dc6154', 500: '#c33d2f', 600: '#a62b1f', 700: '#8a231a',
           800: '#701e17', 900: '#5c1a14',
         },
-        // Permukaan kartu: putih hangat, bukan putih tajam, supaya tidak berkelahi dengan cream.
-        surface: '#fffdf8',
+        surface: '#ffffff',
       },
     },
   },

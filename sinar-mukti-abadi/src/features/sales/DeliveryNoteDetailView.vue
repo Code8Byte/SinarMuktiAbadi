@@ -1,4 +1,5 @@
 <script setup>
+import { cetak } from '@/shared/utils/cetak'
 import { computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import PageHeader from '@/shared/components/PageHeader.vue'
@@ -13,10 +14,6 @@ const route = useRoute()
 const sj = computed(() => find('deliveryNotes', route.params.id))
 const so = computed(() => (sj.value ? find('salesOrders', sj.value.salesOrderId) : null))
 const customer = computed(() => (so.value ? customerOf(so.value) : null))
-
-function cetak() {
-  window.print()
-}
 
 // Dibuka dari tombol Cetak di halaman SO: langsung munculkan dialog cetak.
 onMounted(() => {
@@ -44,7 +41,7 @@ const lines = computed(() =>
       </PageHeader>
     </div>
 
-    <div class="print-area mx-auto max-w-3xl rounded-lg border border-slate-200 bg-white p-8 shadow-sm">
+    <div class="print-area mx-auto rounded-lg border border-slate-200 bg-white shadow-sm">
       <PrintHeader doc-title="Surat Jalan" />
 
       <div class="mt-5 flex justify-between gap-6 text-sm">
@@ -53,7 +50,6 @@ const lines = computed(() =>
           <dt>Kepada</dt><dd>: {{ customer?.name }}</dd>
           <dt>Alamat</dt><dd>: {{ customer?.address || '-' }}</dd>
           <template v-if="so?.poNo"><dt>No. PO</dt><dd>: {{ so.poNo }}</dd></template>
-          <template v-if="sj.vehicle"><dt>Kendaraan</dt><dd>: {{ sj.vehicle }}</dd></template>
         </dl>
         <div class="shrink-0">
           <p>Tanggal : {{ tanggalPanjang(sj.deliveredAt) }}</p>
@@ -61,21 +57,21 @@ const lines = computed(() =>
         </div>
       </div>
 
-      <table class="mt-3 w-full border-collapse border border-slate-800 text-sm">
+      <table class="nota-tbl mt-3 w-full text-sm">
         <thead>
           <tr>
-            <th class="w-10 border border-slate-800 px-2 py-1 text-center font-semibold">No</th>
-            <th class="border border-slate-800 px-2 py-1 text-center font-semibold">Nama Barang</th>
-            <th class="w-20 border border-slate-800 px-2 py-1 text-center font-semibold">Qty</th>
-            <th class="w-24 border border-slate-800 px-2 py-1 text-center font-semibold">Satuan</th>
+            <th class="w-10 text-center font-semibold">No</th>
+            <th class="text-center font-semibold">Nama Barang</th>
+            <th class="w-20 text-center font-semibold">Qty</th>
+            <th class="w-24 text-center font-semibold">Satuan</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="(l, idx) in lines" :key="idx">
-            <td class="border border-slate-800 px-2 py-1 text-center">{{ idx + 1 }}</td>
-            <td class="border border-slate-800 px-2 py-1">{{ l.description }}</td>
-            <td class="border border-slate-800 px-2 py-1 text-center">{{ l.qty }}</td>
-            <td class="border border-slate-800 px-2 py-1 text-center uppercase">{{ l.unit }}</td>
+            <td class="text-center">{{ idx + 1 }}</td>
+            <td>{{ l.description }}</td>
+            <td class="text-center">{{ l.qty }}</td>
+            <td class="text-center uppercase">{{ l.unit }}</td>
           </tr>
         </tbody>
       </table>

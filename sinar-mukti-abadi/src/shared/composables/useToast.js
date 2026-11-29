@@ -20,3 +20,16 @@ export function useToast() {
     info: (m) => pushToast(m, 'info'),
   }
 }
+
+// Pengganti window.confirm: modal dari aplikasi, bukan kotak "localhost says".
+export const dialog = reactive({ open: false, message: '', resolve: null })
+
+export function konfirmasi(message) {
+  dialog.resolve?.(false)
+  return new Promise((resolve) => Object.assign(dialog, { open: true, message, resolve }))
+}
+
+export function jawabKonfirmasi(ya) {
+  dialog.resolve?.(ya)
+  Object.assign(dialog, { open: false, resolve: null })
+}

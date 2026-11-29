@@ -1,0 +1,4 @@
+# Hanya index.php yang boleh dibuka lewat web.
+<FilesMatch "^(?!index\.php$).*$">
+  Require all denied
+</FilesMatch>

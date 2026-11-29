@@ -10,7 +10,7 @@ import { db } from '@/services/db'
 import { receivablePaymentsOf, salesInvoiceRows } from '@/services/sales'
 import { shortNumber } from '@/services/numbering'
 import { bulan, rupiah, tanggal, today } from '@/shared/utils/format'
-import { exportCsv } from '@/shared/utils/csv'
+import { unduhExcel, sheetDariKolom } from '@/shared/utils/excel'
 
 const { from, to, inRange } = useDateRange()
 const status = ref('semua')
@@ -70,13 +70,14 @@ const perCustomer = computed(() => {
   rows.value.forEach((r) => map.set(r.customerName, (map.get(r.customerName) || 0) + r.outstanding))
   return [...map.entries()].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1])
 })
+const unduh = () => unduhExcel(`rekap-piutang${[from.value, to.value].filter(Boolean).map((d) => "_" + d).join("")}.xlsx`, [sheetDariKolom('PIUTANG', columns, rows.value)])
 </script>
 
 <template>
   <div>
     <PageHeader title="Rekap Piutang" subtitle="Posisi piutang per invoice dan per customer.">
       <template #actions>
-        <button class="btn-secondary" :disabled="!rows.length" @click="exportCsv('rekap-piutang.csv', columns, rows)">Export CSV</button>
+        <button class="btn-primary" :disabled="!rows.length" @click="unduh">Unduh Excel</button>
       </template>
     </PageHeader>
 

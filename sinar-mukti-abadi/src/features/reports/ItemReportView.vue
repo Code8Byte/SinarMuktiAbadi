@@ -8,7 +8,7 @@ import { useDateRange } from './useDateRange'
 import { db, find } from '@/services/db'
 import { itemStock } from '@/services/purchasing'
 import { rupiah, tanggal } from '@/shared/utils/format'
-import { exportCsv } from '@/shared/utils/csv'
+import { unduhExcel, sheetDariKolom } from '@/shared/utils/excel'
 
 const { from, to, inRange } = useDateRange()
 const supplierId = ref('semua')
@@ -44,13 +44,14 @@ const columns = [
   { key: 'unitPrice', label: 'Harga Beli', align: 'right', raw: (r) => r.unitPrice },
   { key: 'stockValue', label: 'Nilai Sisa', align: 'right', raw: (r) => r.stockValue },
 ]
+const unduh = () => unduhExcel(`rekap-barang${[from.value, to.value].filter(Boolean).map((d) => "_" + d).join("")}.xlsx`, [sheetDariKolom('BARANG', columns, rows.value)])
 </script>
 
 <template>
   <div>
     <PageHeader title="Rekap Barang" subtitle="Barang masuk dari pembelian, keluar lewat surat jalan.">
       <template #actions>
-        <button class="btn-secondary" :disabled="!rows.length" @click="exportCsv('rekap-barang.csv', columns, rows)">Export CSV</button>
+        <button class="btn-primary" :disabled="!rows.length" @click="unduh">Unduh Excel</button>
       </template>
     </PageHeader>
 

@@ -1,20 +1,15 @@
+import { konfirmasi } from '@/shared/composables/useToast'
 import { defineStore } from 'pinia'
-import { db } from '@/services/db'
+import { db, api, muatDariServer, kosongkan, dataBrowserLama, pindahkanDataLama } from '@/services/db'
+import { syncAllSoStatus } from '@/services/sales'
 import { capabilitiesFor, ROLES } from './permissions'
-import { company } from '@/config/company'
 
-const SESSION_KEY = `erp.${company.code}.session`
-
+// Login dicek di server (password di-hash). Sesi memakai cookie PHP.
 export const useAuthStore = defineStore('auth', {
-  state: () => ({
-    userId: Number(localStorage.getItem(SESSION_KEY)) || null,
-  }),
+  state: () => ({ user: null }),
   getters: {
-    user: (state) => db.users.find((u) => u.id === state.userId) || null,
-    isLoggedIn: (state) => Boolean(state.userId && db.users.some((u) => u.id === state.userId && u.isActive)),
-    role() {
-      return this.user?.role || null
-    },
+    isLoggedIn: (state) => Boolean(state.user),
+    role: (state) => state.user?.role || null,
     roleLabel() {
       return ROLES[this.role] || '-'
     },
@@ -23,21 +18,38 @@ export const useAuthStore = defineStore('auth', {
     },
   },
   actions: {
-    login(identifier, password) {
-      const key = String(identifier || '').trim().toLowerCase()
-      const user = db.users.find(
-        (u) => u.username.toLowerCase() === key || u.email.toLowerCase() === key,
-      )
-      if (!user) return { ok: false, message: 'Username atau email tidak ditemukan.' }
-      if (!user.isActive) return { ok: false, message: 'Akun ini sedang dinonaktifkan.' }
-      if (user.password !== password) return { ok: false, message: 'Kata sandi salah.' }
-      this.userId = user.id
-      localStorage.setItem(SESSION_KEY, String(user.id))
-      return { ok: true }
+    async masukDenganData(user) {
+      this.user = user
+      await muatDariServer()
+      // Data yang dulu tersimpan di browser dipindah sekali ke server.
+      const lama = user.role === 'admin' && !db_punyaData() ? dataBrowserLama() : null
+      if (lama && (await konfirmasi('Ada data lama yang tersimpan di browser ini. Pindahkan ke database server sekarang?'))) {
+        await pindahkanDataLama(lama, user.id)
+      }
+      // Status SO lama tersimpan dengan aturan "Close = lunas"; samakan dengan aturan sekarang.
+      syncAllSoStatus()
     },
-    logout() {
-      this.userId = null
-      localStorage.removeItem(SESSION_KEY)
+    async restore() {
+      try {
+        const { user } = await api('me')
+        await this.masukDenganData(user)
+      } catch {
+        this.user = null
+      }
+    },
+    async login(identifier, password) {
+      try {
+        const { user } = await api('login', { identifier, password })
+        await this.masukDenganData(user)
+        return { ok: true }
+      } catch (e) {
+        return { ok: false, message: e.message }
+      }
+    },
+    async logout() {
+      await api('logout', {}).catch(() => {})
+      this.user = null
+      kosongkan()
     },
     can(capability) {
       if (!capability) return true
@@ -49,3 +61,7 @@ export const useAuthStore = defineStore('auth', {
     },
   },
 })
+
+function db_punyaData() {
+  return db.customers.length > 0 || db.salesOrders.length > 0 || db.items.length > 0
+}

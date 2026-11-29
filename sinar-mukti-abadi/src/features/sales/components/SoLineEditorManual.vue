@@ -24,10 +24,10 @@ const total = computed(() => lines.value.reduce((a, l) => a + Number(l.qty || 0)
   <div class="card">
     <div class="flex items-center justify-between border-b border-slate-200 px-5 py-4">
       <div>
-        <h2 class="text-sm font-semibold text-slate-800">Baris Barang / Pekerjaan</h2>
+        <h2 class="text-sm font-semibold text-slate-800">2 · Barang / Pekerjaan yang dipesan</h2>
         <p class="text-xs text-slate-500">Diketik manual sesuai SO yang masuk dari customer.</p>
       </div>
-      <button type="button" class="btn-secondary btn-sm" @click="addLine">+ Baris</button>
+      <button type="button" class="btn-secondary btn-sm" @click="addLine">+ Tambah baris</button>
     </div>
     <div class="table-wrap">
       <table class="tbl">
@@ -41,7 +41,7 @@ const total = computed(() => lines.value.reduce((a, l) => a + Number(l.qty || 0)
             <td><input v-model.number="line.unitCost" class="input" type="number" min="0" step="1" /></td>
             <td><input v-model.number="line.unitPrice" class="input" type="number" min="0" step="1" /></td>
             <td class="text-right font-medium">{{ rupiah(Number(line.qty || 0) * Number(line.unitPrice || 0)) }}</td>
-            <td><button type="button" class="btn-ghost btn-sm text-rose-600 hover:bg-rose-50" @click="removeLine(idx)">&times;</button></td>
+            <td class="text-right"><button type="button" class="btn-ghost btn-sm text-rose-600 hover:bg-rose-50" @click="removeLine(idx)">Hapus</button></td>
           </tr>
           <tr v-if="!lines.length"><td colspan="8" class="py-8 text-center text-slate-400">Belum ada baris.</td></tr>
         </tbody>

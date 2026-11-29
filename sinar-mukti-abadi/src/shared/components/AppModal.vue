@@ -15,8 +15,9 @@ const SIZES = { sm: 'max-w-md', md: 'max-w-2xl', lg: 'max-w-4xl', xl: 'max-w-6xl
       enter-active-class="transition duration-150" enter-from-class="opacity-0"
       leave-active-class="transition duration-100" leave-to-class="opacity-0"
     >
-      <div v-if="modelValue" class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/40 p-4 sm:p-8" @click.self="emit('update:modelValue', false)">
-        <div class="mx-auto w-full rounded-lg bg-white shadow-lg" :class="SIZES[size] || SIZES.md">
+      <div v-if="modelValue" class="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-900/40 p-4 sm:p-8" @click.self="emit('update:modelValue', false)">
+        <!-- overflow-hidden: footer abu-abu ikut sudut bulat panel, atas dan bawah. -->
+        <div class="my-auto w-full overflow-hidden rounded-lg bg-white shadow-lg" :class="SIZES[size] || SIZES.md">
           <div class="flex items-center justify-between border-b border-slate-200 px-5 py-4">
             <h2 class="text-base font-semibold text-slate-900">{{ title }}</h2>
             <button class="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600" @click="emit('update:modelValue', false)">

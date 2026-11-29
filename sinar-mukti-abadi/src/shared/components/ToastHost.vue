@@ -1,5 +1,6 @@
 <script setup>
 import { toasts } from '@/shared/composables/useToast'
+import ConfirmHost from './ConfirmHost.vue'
 
 const TONES = {
   success: 'border-emerald-200 bg-emerald-50 text-emerald-800',
@@ -23,4 +24,5 @@ const TONES = {
       </div>
     </TransitionGroup>
   </div>
+  <ConfirmHost />
 </template>

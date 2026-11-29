@@ -1,7 +1,7 @@
 import { db, insert, update, remove, find, nextCounter, nextId } from './db'
 import { docNumber, padNumber, tahapLabel } from './numbering'
 import { computePaymentStatus, outstanding, sumPayments } from '@/shared/utils/payment'
-import { addDays, today } from '@/shared/utils/format'
+import { addDays, today, rupiah } from '@/shared/utils/format'
 import { company, features } from '@/config/company'
 import { PPN_RATE, computeTotals } from './purchasing'
 
@@ -49,7 +49,7 @@ export function soProgress(so) {
 export function canCreateSo() {
   if (!features.inventoryItems) return { ok: true }
   if (!db.items.length) {
-    return { ok: false, message: 'Belum ada barang hasil Input Barang. Sales Order belum bisa dibuat.' }
+    return { ok: false, message: 'Belum ada barang. Catat barang di nota supplier (menu Pembelian) dulu; Sales Order belum bisa dibuat.' }
   }
   return { ok: true }
 }
@@ -118,16 +118,57 @@ export function soBilling(so) {
     invoiceCount: invoices.length,
     ditagih: invoices.reduce((a, inv) => a + Number(inv.total || 0), 0),
     sisa,
-    lunas: tertagih && sisa <= 0,
   }
 }
 
-// Close hanya kalau sudah dikirim penuh, sudah diinvoice semua, dan invoice-nya lunas.
-// Surat jalan lengkap saja belum cukup.
+// Aturan pemilik 2026-11-11 (revisi): Close/Open ditentukan tombol Sudah/Belum
+// Faktur di SO, yang baru boleh ditekan setelah semua barang terkirim. Pembayaran
+// TIDAK memengaruhi status SO; itu urusan soPaymentStatus.
 export function syncSoStatus(soId) {
   const so = find('salesOrders', soId)
   if (!so || so.status === 'cancel') return
-  update('salesOrders', soId, { status: soBilling(so).lunas ? 'close' : 'open' })
+  // Data lama menyimpan faktur per invoice: turunkan sekali ke tingkat SO.
+  if (!so.fakturStatus) {
+    const invs = salesInvoicesOfSo(so.id)
+    update('salesOrders', soId, { fakturStatus: invs.length && invs.every((i) => i.fakturStatus === 'sudah') ? 'sudah' : 'belum' })
+  }
+  const status = so.fakturStatus === 'sudah' && soBilling(so).terkirim ? 'close' : 'open'
+  if (so.status !== status) update('salesOrders', soId, { status })
+}
+
+// Status faktur invoice mengikuti SO-nya (satu SO bisa beberapa invoice).
+function fakturInvoiceDariSo(so) {
+  if (!features.ppn) return 'tanpa'
+  return so?.fakturStatus === 'sudah' ? 'sudah' : 'belum'
+}
+
+export function setSoFaktur(soId, status) {
+  const so = find('salesOrders', soId)
+  if (!so) return { ok: false, message: 'Sales Order tidak ditemukan.' }
+  if (so.status === 'cancel') return { ok: false, message: 'Sales Order sudah dibatalkan.' }
+  if (!['sudah', 'belum'].includes(status)) return { ok: false, message: `Status faktur "${status}" tidak dikenal.` }
+  if (status === 'sudah' && !soBilling(so).terkirim) {
+    return { ok: false, message: 'Tandai sudah faktur setelah semua barang dikirim lewat surat jalan.' }
+  }
+  update('salesOrders', soId, { fakturStatus: status })
+  salesInvoicesOfSo(so.id).forEach((inv) => update('salesInvoices', inv.id, { fakturStatus: fakturInvoiceDariSo(so) }))
+  syncSoStatus(so.id)
+  return { ok: true }
+}
+
+// Data lama disimpan dengan aturan "Close = lunas"; dihitung ulang sekali saat muat.
+export function syncAllSoStatus() {
+  db.salesOrders.forEach((so) => syncSoStatus(so.id))
+}
+
+// Status pembayaran di samping status SO. Dihitung, tidak disimpan.
+export function soPaymentStatus(so) {
+  if (!so || so.status === 'cancel') return null
+  const invoices = salesInvoicesOfSo(so.id)
+  if (!invoices.length) return 'pending'
+  const rangkum = invoices.map((inv) => salesInvoiceSummary(inv))
+  if (rangkum.every((r) => r.outstanding <= 0)) return 'sudah_dibayar'
+  return rangkum.some((r) => r.paid > 0) ? 'sebagian' : 'belum_bayar'
 }
 
 /* ---------------- Kesepakatan bayar (disepakati di SO) ---------------- */
@@ -154,6 +195,19 @@ export function soTerms(so) {
 export function soPakaiJadwal(so) {
   const t = soTerms(so)
   return t.kind === 'dp' || (t.kind === 'tempo' && t.cicilanCount > 1)
+}
+
+// Satu langkah berikutnya per SO, untuk tombol utama di daftar SO.
+// DP/cicilan: tagihan terbit dulu (DP biasanya dibayar sebelum barang dikirim).
+export function soLangkah(so) {
+  if (so.status === 'cancel') return 'batal'
+  const b = soBilling(so)
+  if (soPakaiJadwal(so) && !b.invoiceCount) return 'jadwal'
+  if (!b.terkirim) return 'kirim'
+  if (!soPakaiJadwal(so) && uninvoicedDeliveryNotes(so.id).length) return 'nota'
+  if (so.status !== 'close') return 'faktur'
+  if (b.sisa > 0) return 'bayar'
+  return 'selesai'
 }
 
 function validasiTerms(payload, lines) {
@@ -215,7 +269,7 @@ export function terbitkanJadwalTagihan(soId, { invoiceDate }) {
       customerId: so.customerId,
       salesOrderId: so.id,
       invoiceDate: tgl,
-      fakturStatus: features.ppn ? 'belum' : 'tanpa',
+      fakturStatus: fakturInvoiceDariSo(so),
       fakturNo: '',
       paymentType: b.hari > 0 ? 'tempo' : 'cash',
       dueDate: b.hari > 0 ? addDays(tgl, b.hari) : '',
@@ -256,7 +310,6 @@ export function createDeliveryNote(payload) {
     salesOrderId: so.id,
     batchNo,
     deliveredAt: payload.deliveredAt,
-    vehicle: payload.vehicle || '',
     note: payload.note || '',
     lines: lines.map((l) => ({ salesOrderLineId: Number(l.salesOrderLineId), qty: Number(l.qty) })),
   })
@@ -324,7 +377,10 @@ export function saveSalesInvoice(payload, id) {
   }
   const dpp = ids.reduce((acc, sjId) => acc + deliveryNoteValue(find('deliveryNotes', sjId)), 0)
   const totals = computeTotals(dpp, features.ppn)
-  const data = { ...payload, deliveryNoteIds: ids, ppnEnabled: features.ppn, ...totals }
+  // Customer selalu dari SO: form bisa mengirim kosong (Number(null) = 0 ditolak FK MySQL).
+  const data = { ...payload, customerId: soTerkait?.customerId ?? (Number(payload.customerId) || null), deliveryNoteIds: ids, ppnEnabled: features.ppn, ...totals }
+  // Faktur ditandai di SO, bukan per invoice.
+  if (soTerkait) data.fakturStatus = fakturInvoiceDariSo(soTerkait)
   if (soTerkait?.paymentTerm) {
     // Kesepakatan sudah dibuat di SO: jenis bayar dan jatuh tempo diturunkan dari
     // sana, bukan diisi ulang di form invoice.
@@ -357,16 +413,48 @@ export function deleteSalesInvoice(id) {
   return { ok: true }
 }
 
-// Mutator tersendiri: saveSalesInvoice menghitung ulang total dari surat jalannya,
-// dan itu berlebihan hanya untuk mengubah satu penanda. Jangan sentuh dpp/ppn/total.
-export function setFakturStatus(invoiceId, status) {
-  const invoice = find('salesInvoices', invoiceId)
-  if (!invoice) return { ok: false, message: 'Invoice tidak ditemukan.' }
-  if (!features.fakturStatuses.includes(status)) {
-    return { ok: false, message: `Status faktur "${status}" tidak dikenal.` }
+/* ---------------- Buka kembali SO (2026-11-11) ---------------- */
+// Harga kadang berubah setelah SO jadi. Pemilik memilih: invoice SO beserta
+// pembayaran dan status fakturnya dihapus otomatis setelah satu konfirmasi.
+// Surat jalan dan stok TIDAK disentuh; surat tagihan tetap sebagai riwayat.
+
+function cekBukaKembali(so) {
+  if (!so) return 'Sales Order tidak ditemukan.'
+  if (so.status === 'cancel') return 'Sales Order yang dibatalkan tidak bisa dibuka kembali.'
+  if (!salesInvoicesOfSo(so.id).length) return 'SO ini belum punya invoice, jadi bisa langsung diubah.'
+  return null
+}
+
+export function rincianBukaKembali(soId) {
+  const invoices = salesInvoicesOfSo(soId)
+  const ids = new Set(invoices.map((i) => i.id))
+  return {
+    invoices: invoices.map((i) => ({ invoiceNo: i.invoiceNo, total: i.total, fakturStatus: i.fakturStatus, fakturNo: i.fakturNo || '' })),
+    payments: db.receivablePayments
+      .filter((p) => ids.has(p.salesInvoiceId))
+      .map((p) => ({ paidAt: p.paidAt, amount: Number(p.amount), bukti: Boolean(p.bukti), invoiceNo: find('salesInvoices', p.salesInvoiceId)?.invoiceNo })),
+    letters: db.billingLetters
+      .filter((l) => (l.invoices || []).some((r) => !r.dibatalkan && ids.has(r.salesInvoiceId)))
+      .map((l) => l.letterNo),
   }
-  update('salesInvoices', invoiceId, { fakturStatus: status })
-  return { ok: true }
+}
+
+export function bukaKembaliSo(soId) {
+  const so = find('salesOrders', soId)
+  const salah = cekBukaKembali(so)
+  if (salah) return { ok: false, message: salah }
+  const ids = new Set(salesInvoicesOfSo(so.id).map((i) => i.id))
+  const bayar = db.receivablePayments.filter((p) => ids.has(p.salesInvoiceId))
+  bayar.forEach((p) => remove('receivablePayments', p.id))
+  db.billingLetters.forEach((l) =>
+    (l.invoices || []).forEach((r) => {
+      if (!r.dibatalkan && ids.has(r.salesInvoiceId)) r.dibatalkan = true
+    }),
+  )
+  ids.forEach((id) => remove('salesInvoices', id))
+  update('salesOrders', so.id, { fakturStatus: 'belum' })
+  syncSoStatus(so.id)
+  return { ok: true, invoiceCount: ids.size, paymentCount: bayar.length }
 }
 
 export function receivablePaymentsOf(invoiceId) {
@@ -394,6 +482,10 @@ export function recordReceivablePayment(payload) {
   const sisa = salesInvoiceSummary(invoice).outstanding
   if (Number(payload.amount) <= 0) return { ok: false, message: 'Jumlah pembayaran harus lebih dari nol.' }
   if (Number(payload.amount) > sisa) return { ok: false, message: 'Jumlah pembayaran melebihi sisa piutang.' }
+  // Lock payment (2026-11-11): uang yang kurang dari tagihan tidak bisa diinput.
+  if (Number(payload.amount) < sisa) {
+    return { ok: false, message: `Pembayaran harus pas sebesar sisa tagihan ${rupiah(sisa)}. Uang yang kurang tidak bisa dicatat.` }
+  }
   insert('receivablePayments', { ...payload, salesInvoiceId: Number(payload.salesInvoiceId) })
   syncSoStatus(invoice.salesOrderId)
   return { ok: true }
@@ -403,22 +495,40 @@ export function recordReceivablePayment(payload) {
 // cicilan sekaligus dengan satu transferan. Satu pembayaran dialokasikan ke invoice
 // yang jatuh temponya paling dekat lebih dulu, supaya tagihan tertua bersih dulu.
 // Tanpa ini admin harus mencatat per invoice dan nominal penuh akan ditolak.
+// Invoice SO yang masih bersisa, jatuh tempo terdekat dulu; yang tanpa jatuh tempo
+// (DP/cash) dianggap paling awal.
+function tagihanBersisaSo(soId) {
+  return salesInvoicesOfSo(soId)
+    .map((inv) => ({ inv, sisa: salesInvoiceSummary(inv).outstanding }))
+    .filter((x) => x.sisa > 0)
+    .sort((a, b) => String(a.inv.dueDate || '').localeCompare(String(b.inv.dueDate || '')))
+}
+
+// Nominal yang boleh dibayar sekaligus: kumulatif sisa invoice utuh, berurutan.
+export function nominalSahSo(soId) {
+  let jalan = 0
+  return tagihanBersisaSo(soId).map((x) => (jalan += x.sisa))
+}
+
 export function recordPaymentAcrossSo(soId, payload) {
   const so = find('salesOrders', soId)
   if (!so) return { ok: false, message: 'Sales Order tidak ditemukan.' }
   const jumlah = Number(payload.amount || 0)
   if (jumlah <= 0) return { ok: false, message: 'Jumlah pembayaran harus lebih dari nol.' }
 
-  const belum = salesInvoicesOfSo(soId)
-    .map((inv) => ({ inv, sisa: salesInvoiceSummary(inv).outstanding }))
-    .filter((x) => x.sisa > 0)
-    // Jatuh tempo terdekat dulu; yang tanpa jatuh tempo (DP/cash) dianggap paling awal.
-    .sort((a, b) => String(a.inv.dueDate || '').localeCompare(String(b.inv.dueDate || '')))
-
+  const belum = tagihanBersisaSo(soId)
   if (!belum.length) return { ok: false, message: 'Tidak ada tagihan yang masih bersisa pada SO ini.' }
-  const totalSisa = belum.reduce((a, x) => a + x.sisa, 0)
+  const sah = nominalSahSo(soId)
+  const totalSisa = sah.at(-1)
   if (jumlah > totalSisa) {
-    return { ok: false, message: `Jumlahnya melebihi total sisa tagihan SO ini (${totalSisa}).` }
+    return { ok: false, message: `Jumlahnya melebihi total sisa tagihan SO ini (${rupiah(totalSisa)}).` }
+  }
+  // Lock payment: harus pas melunasi satu atau lebih tagihan utuh.
+  if (!sah.includes(jumlah)) {
+    const bawah = sah.filter((n) => n < jumlah).at(-1)
+    const atas = sah.find((n) => n > jumlah)
+    const pilihan = [bawah, atas].filter(Boolean).map(rupiah).join(' atau ')
+    return { ok: false, message: `Pembayaran harus pas melunasi tagihan utuh. Nominal yang bisa diterima: ${pilihan}.` }
   }
 
   let tersisa = jumlah
@@ -500,7 +610,7 @@ export function createBillingLetter(payload) {
     (l) =>
       l.customerId === Number(payload.customerId) &&
       l.issuedAt === payload.issuedAt &&
-      daftarInvoiceKunci((l.invoices || []).map((r) => r.salesInvoiceId)) === kunci,
+      daftarInvoiceKunci((l.invoices || []).filter((r) => !r.dibatalkan).map((r) => r.salesInvoiceId)) === kunci,
   )
   if (kembar) {
     return {
@@ -535,7 +645,8 @@ export function createBillingLetter(payload) {
 
 export function billingLettersOfInvoice(invoiceId) {
   return db.billingLetters.filter((l) =>
-    (l.invoices || []).some((r) => r.salesInvoiceId === Number(invoiceId)),
+    // Baris dibatalkan bukan tautan hidup: nextId bisa memakai ulang id invoice yang dihapus.
+    (l.invoices || []).some((r) => !r.dibatalkan && r.salesInvoiceId === Number(invoiceId)),
   )
 }
 

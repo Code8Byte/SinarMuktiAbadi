@@ -16,19 +16,18 @@ export const MENU = [
     capability: 'so.view',
   },
   {
+    // Satu pintu seperti Penjualan. Hutang per supplier dibuka dari halaman Pembelian.
     title: 'Pembelian',
+    to: { name: 'purchase-invoices' },
+    capability: 'purchase.invoice.manage',
     feature: 'purchasing',
-    items: [
-      { label: 'Invoice Supplier', to: { name: 'purchase-invoices' }, capability: 'purchase.invoice.manage' },
-      { label: 'Input Barang', to: { name: 'item-entry' }, capability: 'item.manage', feature: 'inventoryItems' },
-      { label: 'Hutang', to: { name: 'payables' }, capability: 'purchase.payment.record' },
-    ],
   },
   {
     title: 'Data',
     items: [
       { label: 'Customer', to: { name: 'customers' }, capability: 'customer.manage' },
       { label: 'Supplier', to: { name: 'suppliers' }, capability: 'supplier.manage', feature: 'purchasing' },
+      { label: 'Kas & Bank', to: { name: 'cash-accounts' }, capability: 'customer.manage' },
       { label: 'Barang', to: { name: 'items' }, capability: 'item.manage', feature: 'inventoryItems' },
       { label: 'Pengguna', to: { name: 'users' }, capability: 'user.manage' },
     ],

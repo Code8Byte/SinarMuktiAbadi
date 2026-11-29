@@ -10,6 +10,15 @@ const d = (offset) => {
   return x.toISOString().slice(0, 10)
 }
 
+// Ikut sheet KODE PEN di sampel penjualan + pembelian customer.
+export const CASH_ACCOUNTS = [
+  { id: 1, code: 'CASH-001', name: 'Cash Tunai', type: 'CASH' },
+  { id: 2, code: 'BRIA-001', name: 'Transfer Bank BRI', type: 'BRI-A' },
+  { id: 3, code: 'BCAA-001', name: 'Transfer Bank BCA', type: 'BCA-A' },
+  { id: 4, code: 'BPD-001', name: 'Transfer Bank BPD', type: 'BPD' },
+  { id: 5, code: 'BCAN-001', name: 'Transfer Bank BCA-N', type: 'BCA-N' },
+]
+
 export function buildSeed() {
   const users = [
     { id: 1, name: 'Administrator', email: 'admin@' + company.code + '.id', username: 'admin', password: 'admin123', role: 'admin', isActive: true },
@@ -32,24 +41,24 @@ export function buildSeed() {
 
   const suppliers = features.purchasing
     ? [
-        { id: 1, code: 'SUP-001', name: 'PT Baja Nusantara', address: 'Jl. Margomulyo 8, Surabaya', phone: '031-7788001', pic: 'Bp Hadi' },
-        { id: 2, code: 'SUP-002', name: 'UD Teknik Jaya', address: 'Jl. Kedungdoro 22, Surabaya', phone: '031-7788002', pic: 'Ibu Sari' },
-        { id: 3, code: 'SUP-003', name: 'PT Nachi Indonesia', address: 'Kawasan MM2100 Blok C, Cikarang', phone: '021-8981003', pic: 'Bp Tanaka' },
+        { id: 1, code: 'SUP-001', name: 'PT Baja Nusantara', address: 'Jl. Margomulyo 8, Surabaya', phone: '031-7788001', pic: 'Bp Hadi', kenaPpn: true, bankAccount: 'BCA 891-504-7978 a.n PT Baja Nusantara' },
+        { id: 2, code: 'SUP-002', name: 'UD Teknik Jaya', address: 'Jl. Kedungdoro 22, Surabaya', phone: '031-7788002', pic: 'Ibu Sari', kenaPpn: false, bankAccount: 'BRI 0021-01-000123-30-5 a.n Sari Wulandari' },
+        { id: 3, code: 'SUP-003', name: 'PT Nachi Indonesia', address: 'Kawasan MM2100 Blok C, Cikarang', phone: '021-8981003', pic: 'Bp Tanaka', kenaPpn: true },
       ]
     : []
 
   const purchaseInvoices = features.purchasing
     ? [
-        { id: 1, invoiceNo: 'INV-BN-00123', supplierId: 1, invoiceDate: d(-55), paymentType: 'tempo', dueDate: d(-25), ppnEnabled: features.ppn, dpp: 20000000, ppn: features.ppn ? 2200000 : 0, total: features.ppn ? 22200000 : 20000000, note: 'Plat besi & besi siku' },
-        { id: 2, invoiceNo: 'INV-TJ-00088', supplierId: 2, invoiceDate: d(-40), paymentType: 'cash', dueDate: '', ppnEnabled: features.ppn, dpp: 6500000, ppn: features.ppn ? 715000 : 0, total: features.ppn ? 7215000 : 6500000, note: 'Sparepart mesin' },
-        { id: 3, invoiceNo: 'INV-NCH-04412', supplierId: 3, invoiceDate: d(-20), paymentType: 'tempo', dueDate: d(10), ppnEnabled: features.ppn, dpp: 14000000, ppn: features.ppn ? 1540000 : 0, total: features.ppn ? 15540000 : 14000000, note: 'Mata bor Nachi 1 set' },
+        { id: 1, invoiceNo: 'INV-BN-00123', supplierId: 1, invoiceDate: d(-55), paymentType: 'tempo', tempoDays: 30, dueDate: d(-25), ppnEnabled: features.ppn, dpp: 20000000, ppn: features.ppn ? 2200000 : 0, total: features.ppn ? 22200000 : 20000000, note: 'Plat besi & besi siku' },
+        { id: 2, invoiceNo: 'INV-TJ-00088', supplierId: 2, invoiceDate: d(-40), paymentType: 'cash', tempoDays: 0, dueDate: '', ppnEnabled: false, dpp: 6500000, ppn: 0, total: 6500000, note: 'Sparepart mesin (supplier non-PPN)' },
+        { id: 3, invoiceNo: 'INV-NCH-04412', supplierId: 3, invoiceDate: d(-20), paymentType: 'tempo', tempoDays: 30, dueDate: d(10), ppnEnabled: features.ppn, dpp: 14000000, ppn: features.ppn ? 1540000 : 0, total: features.ppn ? 15540000 : 14000000, note: 'Mata bor Nachi 1 set' },
       ]
     : []
 
   const purchasePayments = features.purchasing
     ? [
-        { id: 1, purchaseInvoiceId: 1, paidAt: d(-50), amount: 7000000, method: 'transfer', note: 'DP 30%' },
-        { id: 2, purchaseInvoiceId: 2, paidAt: d(-40), amount: 6500000, method: 'cash', note: 'Lunas di tempat' },
+        { id: 1, purchaseInvoiceId: 1, paidAt: d(-50), amount: 7000000, method: 'transfer', cashAccountId: 5, note: 'DP 30%' },
+        { id: 2, purchaseInvoiceId: 2, paidAt: d(-40), amount: 6500000, method: 'cash', cashAccountId: 1, note: 'Lunas di tempat' },
       ]
     : []
 
@@ -89,7 +98,7 @@ export function buildSeed() {
   // soTempo: sudah ditagih, belum jatuh tempo   -> Perlu Ditagih
   // soCash: ditagih cash, belum dibayar         -> Perlu Ditagih
   // soTelat: sudah lewat jatuh tempo            -> Nunggak
-  // soDp: dibayar sebagian, sudah telat         -> Nunggak
+  // soDp: belum dibayar, sudah telat           -> Nunggak
   // soLunas: lunas penuh                        -> Close, tidak di papan
   // soCancel: dibatalkan                        -> tidak di papan
   const RESEP = [
@@ -127,7 +136,10 @@ export function buildSeed() {
     const tDp = tKind === 'dp' ? Math.round(nilaiSo * (tDpPorsi || 0.3) / 1000) * 1000 : 0
     const so = {
       id: soId, soNo: String(soId).padStart(3, '0'), soSeq: soId, customerId: r.cust,
-      orderDate: tglSo, status: r.jenis === 'cancel' ? 'cancel' : r.jenis === 'lunas' ? 'close' : 'open',
+      // Close = SO ditandai sudah faktur (aturan 2026-11-11). Setengah SO yang sudah
+      // terkirim penuh diberi contoh sudah faktur, sama dengan status faktur invoicenya.
+      orderDate: tglSo, status: r.jenis === 'cancel' ? 'cancel' : penuh && i % 2 ? 'close' : 'open',
+      fakturStatus: features.ppn && penuh && i % 2 ? 'sudah' : 'belum',
       poNo: i % 3 === 0 ? `PO-${1200 + i}` : '', note: '', lines,
       paymentTerm: tKind, tempoDays: tHari, cicilanCount: tKali, dpAmount: tDp || 0,
     }
@@ -163,7 +175,7 @@ export function buildSeed() {
       // DP-nya sudah dibayar, cicilannya belum.
       if (dpNom) {
         const invDp = salesInvoices.at(-1 - tKali)
-        receivablePayments.push({ id: ++bayarId, salesInvoiceId: invDp.id, paidAt: d(r.umur + 1), amount: invDp.total, method: 'transfer', note: 'DP' })
+        receivablePayments.push({ id: ++bayarId, salesInvoiceId: invDp.id, paidAt: d(r.umur + 1), amount: invDp.total, method: 'transfer', cashAccountId: 2, note: 'DP' })
       }
       return
     }
@@ -176,7 +188,7 @@ export function buildSeed() {
     const tglSj = d(r.umur + 2)
     const sjA = {
       id: ++sjId, sjNo: docNumber(soId, 'SJ', tglSj, 'A'), salesOrderId: soId, batchNo: 1, deliveredAt: tglSj,
-      vehicle: i % 2 ? 'AD 8123 KL' : '', note: '',
+      note: '',
       lines: terkirimLines.map((l) => ({ salesOrderLineId: l.id, qty: l.qtyDelivered })),
     }
     deliveryNotes.push(sjA)
@@ -196,12 +208,10 @@ export function buildSeed() {
     }
     salesInvoices.push(inv)
 
-    if (r.jenis === 'dp') {
-      receivablePayments.push({ id: ++bayarId, salesInvoiceId: inv.id, paidAt: d(r.umur + 20), amount: Math.round(inv.total * 0.3), method: 'transfer', note: 'DP 30%' })
-    }
+    // Lock payment (2026-11-11): tidak ada lagi pembayaran sebagian. Resep 'dp'
+    // sekarang berarti sudah telat dan belum dibayar sama sekali.
     if (r.jenis === 'lunas') {
-      receivablePayments.push({ id: ++bayarId, salesInvoiceId: inv.id, paidAt: d(r.umur + 10), amount: Math.round(inv.total * 0.4), method: 'transfer', note: 'DP' })
-      receivablePayments.push({ id: ++bayarId, salesInvoiceId: inv.id, paidAt: d(r.umur + 25), amount: inv.total - Math.round(inv.total * 0.4), method: 'transfer', note: 'Pelunasan' })
+      receivablePayments.push({ id: ++bayarId, salesInvoiceId: inv.id, paidAt: d(r.umur + 25), amount: inv.total, method: 'transfer', cashAccountId: 2, note: 'Pelunasan' })
     }
   })
 
@@ -235,6 +245,7 @@ export function buildSeed() {
   return {
     users, customers, suppliers, purchaseInvoices, items, purchasePayments,
     salesOrders, deliveryNotes, salesInvoices, receivablePayments, billingLetters,
+    cashAccounts: CASH_ACCOUNTS.map((a) => ({ ...a })),
     counters: { [`SO-${new Date().getFullYear()}`]: salesOrders.length },
   }
 }

@@ -22,6 +22,7 @@ ok(made.ok, 'SO dengan 2 baris tersimpan')
 const so = made.row
 ok(so.lines.length === 2, 'kedua baris ikut tersimpan')
 ok(so.status === 'open', 'SO baru = open')
+ok(S.soPaymentStatus(so) === 'pending', 'SO baru: status pembayaran pending')
 
 // Kirim bertahap
 const sjA = S.createDeliveryNote({ salesOrderId: so.id, deliveredAt: '2026-01-02', lines: [{ salesOrderLineId: so.lines[0].id, qty: 2 }] })
@@ -32,6 +33,7 @@ ok(S.createDeliveryNote({ salesOrderId: so.id, deliveredAt: '2026-01-04', lines:
 
 // Terkirim penuh tapi belum diinvoice -> tetap open
 ok(so.status === 'open', 'surat jalan lengkap tapi belum ada invoice = masih open')
+ok(S.soPaymentStatus(so) === 'pending', 'tahap surat jalan: status pembayaran pending')
 
 // Edit setelah terkirim: qty tidak boleh di bawah yang sudah dikirim
 const kurangi = S.saveSalesOrder({ ...so, lines: so.lines.map((l) => ({ ...l, qty: 1 })) }, so.id)
@@ -47,20 +49,29 @@ ok(inv.row.total === inv.row.dpp + ppnSeharusnya, 'total = DPP + PPN')
 // walau dipaksa non-PPN dari payload, tetap ikut setting perusahaan
 const paksa = S.saveSalesInvoice({ ...inv.row, ppnEnabled: false }, inv.row.id)
 ok(paksa.row.ppn === ppnSeharusnya, 'ppnEnabled:false dari payload diabaikan')
-ok(so.status === 'open', 'sudah diinvoice tapi belum dibayar = masih open')
+// Aturan 2026-11-11 (revisi): Close/Open ditentukan tombol Sudah/Belum Faktur di SO.
+ok(so.status === 'open', 'sudah diinvoice tapi belum ditandai faktur = masih open')
+ok(S.soPaymentStatus(so) === 'belum_bayar', 'status pembayaran: belum_bayar')
+ok(S.setSoFaktur(so.id, 'sudah').ok, 'SO terkirim penuh bisa ditandai sudah faktur')
+ok(so.status === 'close' && so.fakturStatus === 'sudah', 'sudah faktur = close')
+ok(db.salesInvoices.filter((i) => i.salesOrderId === so.id).every((i) => i.fakturStatus === 'sudah'),
+   'semua invoice SO ikut berstatus sudah faktur')
+ok(S.setSoFaktur(so.id, 'belum').ok && so.status === 'open', 'belum faktur = kembali open')
+ok(db.salesInvoices.filter((i) => i.salesOrderId === so.id).every((i) => i.fakturStatus === 'belum'),
+   'semua invoice SO ikut berstatus belum faktur')
+ok(!S.setSoFaktur(so.id, 'ngawur').ok, 'status faktur di luar daftar ditolak')
+S.setSoFaktur(so.id, 'sudah')
 
-// Bayar sebagian -> masih open
-ok(S.recordReceivablePayment({ salesInvoiceId: inv.row.id, paidAt: '2026-01-05', amount: 100000, method: 'transfer' }).ok, 'bayar sebagian')
-ok(so.status === 'open', 'DP sebagian = masih open')
-
-// Lunas -> close
+// Lunas -> tetap close, status pembayaran berubah
 const sisa = S.salesInvoiceSummary(inv.row).outstanding
 ok(S.recordReceivablePayment({ salesInvoiceId: inv.row.id, paidAt: '2026-01-06', amount: sisa, method: 'transfer' }).ok, 'pelunasan')
-ok(so.status === 'close', 'invoice lunas = SO close')
+ok(so.status === 'close', 'lunas: status SO tetap close')
+ok(S.soPaymentStatus(so) === 'sudah_dibayar', 'status pembayaran: sudah_dibayar')
 
-// Hapus pembayaran -> balik open
+// Hapus pembayaran -> tetap close, kembali belum_bayar
 S.deleteReceivablePayment(db.receivablePayments.at(-1).id)
-ok(so.status === 'open', 'pembayaran dihapus = SO balik open')
+ok(so.status === 'close', 'pembayaran dihapus: status SO tetap close')
+ok(S.soPaymentStatus(so) === 'belum_bayar', 'pembayaran dihapus: status pembayaran kembali belum_bayar')
 
 /* ---------------- Papan kerja ---------------- */
 const W = await import('./src/services/worklist.js')
@@ -77,10 +88,14 @@ const tagih = (soRow, tgl, jenis, jt, sjRow) =>
 // SO kirim sebagian: masih ada sisa DAN surat jalannya belum diinvoice
 const soSebagian = buatSo('2026-01-05', 'Mata Bor 8mm', 10, 60000)
 kirim(soSebagian, '2026-01-06', 4)
+ok(soSebagian.status === 'open' && S.soPaymentStatus(soSebagian) === 'pending', 'kirim sebagian belum diinvoice: open + pending')
+const tolakFaktur = S.setSoFaktur(soSebagian.id, 'sudah')
+ok(!tolakFaktur.ok && soSebagian.status === 'open', 'belum terkirim semua: tombol sudah faktur ditolak — ' + tolakFaktur.message)
 
 // SO dibatalkan, masih ada sisa kirim
 const soCancel = buatSo('2026-01-07', 'Mata Bor 9mm', 3, 70000)
 S.cancelSalesOrder(soCancel.id)
+ok(S.soPaymentStatus(soCancel) === null, 'SO cancel: tidak punya status pembayaran')
 
 // Invoice cash belum lunas (cash tidak punya jatuh tempo)
 const soCash = buatSo('2026-01-08', 'Mata Bor 10mm', 2, 80000)
@@ -94,6 +109,7 @@ const invTanpaJt = tagih(soTanpaJt, '2026-01-09', 'tempo', '', kirim(soTanpaJt, 
 const soLunas = buatSo('2026-01-10', 'Mata Bor 12mm', 1, 100000)
 const invLunas = tagih(soLunas, '2026-01-10', 'cash', '', kirim(soLunas, '2026-01-10', 1))
 S.recordReceivablePayment({ salesInvoiceId: invLunas.id, paidAt: '2026-01-10', amount: S.salesInvoiceSummary(invLunas).outstanding, method: 'cash' })
+S.setSoFaktur(soLunas.id, 'sudah')
 ok(soLunas.status === 'close', 'fixture: soLunas sudah close')
 
 // Review Focus 1 — invoice cash belum lunas yang sudah ada surat tagihannya tetap muncul
@@ -127,17 +143,6 @@ ok(!w().ditagih.concat(w().nunggak).some((c) => c.id === invLunas.id), 'invoice 
 ok(w().ditagih.find((c) => c.id === invCash.id).sudahDitagihSejak !== null, 'kartu invCash membawa keterangan sudah ditagih')
 ok(w().ditagih.find((c) => c.id === invTanpaJt.id).sudahDitagihSejak === null, 'invoice tanpa surat tagihan: keterangan null')
 
-
-/* ---------------- Status faktur pajak ---------------- */
-// Daftar status sah berbeda per perusahaan: SMA ['sudah','belum'], ST ['tanpa'].
-const statusSah = features.fakturStatuses[0]
-const barisInv = () => db.salesInvoices.find((r) => r.id === inv.row.id)
-const sebelumTotal = barisInv().total
-ok(S.setFakturStatus(inv.row.id, statusSah).ok, `faktur ditandai "${statusSah}"`)
-ok(barisInv().fakturStatus === statusSah, 'status faktur tersimpan')
-ok(barisInv().total === sebelumTotal, 'total invoice tidak berubah saat menandai faktur')
-ok(!S.setFakturStatus(inv.row.id, 'ngawur').ok, 'status faktur di luar daftar ditolak')
-ok(barisInv().fakturStatus === statusSah, 'status faktur tidak berubah setelah penolakan')
 
 /* ---------------- Temuan tinjauan akhir ---------------- */
 
@@ -250,15 +255,24 @@ const jg = S.terbitkanJadwalTagihan(soGanjil.id, { invoiceDate: '2026-04-02' })
 ok(jg.rows.reduce((a, r) => a + r.dpp, 0) === 10000000,
    `pembagian tidak ganjil: jadwal pra-PPN = nilai SO (${jg.rows.reduce((a, r) => a + r.dpp, 0)})`)
 
+// DP saja yang dibayar -> status pembayaran "sebagian"
+S.recordReceivablePayment({ salesInvoiceId: jadwal.rows[0].id, paidAt: '2026-04-03', amount: jadwal.rows[0].total, method: 'transfer' })
+ok(S.soPaymentStatus(soDp) === 'sebagian', 'DP lunas, cicilan belum: status pembayaran sebagian')
+
 // Lunasi seluruh jadwal; barang BELUM dikirim, jadi SO belum boleh Close.
-jadwal.rows.forEach((r) => S.recordReceivablePayment({ salesInvoiceId: r.id, paidAt: '2026-04-05', amount: S.salesInvoiceSummary(r).outstanding, method: 'transfer' }))
+jadwal.rows.forEach((r) => {
+  const sisaR = S.salesInvoiceSummary(r).outstanding
+  if (sisaR > 0) S.recordReceivablePayment({ salesInvoiceId: r.id, paidAt: '2026-04-05', amount: sisaR, method: 'transfer' })
+})
 ok(soDp.status === 'open', 'jadwal lunas tapi barang belum dikirim -> SO masih open')
+ok(S.soPaymentStatus(soDp) === 'sudah_dibayar', 'jadwal lunas: status pembayaran sudah_dibayar walau SO masih open')
 ok(W.worklist().dikirim.some((c) => c.id === soDp.id), 'SO berjadwal yang belum dikirim tetap muncul di Perlu Dikirim')
 ok(!W.worklist().ditagih.concat(W.worklist().nunggak).some((c) => c.salesOrderId === soDp.id), 'jadwal lunas: tidak ada lagi tagihan tersisa')
 
 // Kirim barangnya -> baru Close
 kirim(soDp, '2026-04-10', 1)
-ok(soDp.status === 'close', 'jadwal lunas + barang terkirim -> SO close')
+ok(soDp.status === 'open', 'jadwal terbit + barang terkirim tapi belum faktur -> masih open')
+ok(S.setSoFaktur(soDp.id, 'sudah').ok && soDp.status === 'close', 'ditandai sudah faktur -> close')
 ok(!W.worklist().diinvoice.some((c) => c.id === soDp.id),
    'surat jalan SO berjadwal TIDAK nyangkut di Perlu Diinvoice (ditagih dari jadwal, bukan dari surat jalan)')
 
@@ -275,14 +289,39 @@ const totalJadwal = ja.rows.reduce((a, r) => a + r.total, 0)
 ok(!S.recordReceivablePayment({ salesInvoiceId: ja.rows[0].id, paidAt: '2026-05-02', amount: totalJadwal, method: 'transfer' }).ok,
    'satu invoice menolak nominal sebesar seluruh jadwal (memang begitu)')
 
-// Bayar sebagian lintas invoice: DP penuh + separuh cicilan pertama
-const sebagian = ja.rows[0].total + Math.round(ja.rows[1].total / 2)
-const r1 = S.recordPaymentAcrossSo(soAwal.id, { paidAt: '2026-05-02', amount: sebagian, method: 'transfer', note: 'bayar awal' })
-ok(r1.ok, 'satu pembayaran dialokasikan lintas invoice')
+/* Lock payment (2026-11-11): uang kurang tidak bisa diinput. */
+const sah = S.nominalSahSo(soAwal.id)
+ok(sah.length === 4 && sah[0] === ja.rows[0].total && sah[1] === ja.rows[0].total + ja.rows[1].total,
+   `nominal sah lintas SO = kumulatif per invoice utuh: ${sah.join(' | ')}`)
+
+// Di antara dua nominal sah: ditolak, pesannya menyebut nominal sah
+const tanggung = ja.rows[0].total + Math.round(ja.rows[1].total / 2)
+const rt = S.recordPaymentAcrossSo(soAwal.id, { paidAt: '2026-05-02', amount: tanggung, method: 'transfer' })
+ok(!rt.ok, 'lintas SO: nominal yang tidak pas melunasi invoice utuh ditolak')
+ok(rt.message.includes(sah[0].toLocaleString('id-ID')) && rt.message.includes(sah[1].toLocaleString('id-ID')),
+   'pesan penolakan menyebut nominal sah terdekat: ' + rt.message)
+ok(db.receivablePayments.every((p) => !ja.rows.some((r) => r.id === p.salesInvoiceId)), 'penolakan tidak mencatat apa pun')
+
+// Per invoice: kurang dari sisa ditolak
+const rk = S.recordReceivablePayment({ salesInvoiceId: ja.rows[0].id, paidAt: '2026-05-02', amount: ja.rows[0].total - 1, method: 'transfer' })
+ok(!rk.ok, 'bayar kurang dari sisa tagihan invoice ditolak')
+ok(rk.message.includes(ja.rows[0].total.toLocaleString('id-ID')), 'pesan menyebut sisa tagihan: ' + rk.message)
+
+// DP + cicilan pertama utuh sekaligus: diterima
+const r1 = S.recordPaymentAcrossSo(soAwal.id, { paidAt: '2026-05-02', amount: sah[1], method: 'transfer', note: 'bayar awal' })
+ok(r1.ok, 'satu pembayaran pas untuk DP + cicilan 1 diterima')
 ok(r1.alokasi.length === 2, `dialokasikan ke ${r1.alokasi?.length} invoice, urut jatuh tempo terdekat`)
 ok(S.salesInvoiceSummary(ja.rows[0]).status === 'lunas', 'tagihan DP jadi lunas')
-ok(S.salesInvoiceSummary(ja.rows[1]).status === 'dp', 'cicilan pertama jadi sebagian')
+ok(S.salesInvoiceSummary(ja.rows[1]).status === 'lunas', 'cicilan pertama lunas utuh')
 ok(S.salesInvoiceSummary(ja.rows[3]).status === 'belum', 'cicilan terakhir belum tersentuh')
+
+// Invoice lama yang sudah dibayar sebagian (data sebelum aturan ini): sisanya bisa dibayar pas
+db.receivablePayments.push({ id: 99001, salesInvoiceId: invTelatLama.id, paidAt: '2026-01-20', amount: 100000, method: 'transfer', note: 'data lama' })
+const sisaLama = S.salesInvoiceSummary(invTelatLama).outstanding
+ok(!S.recordReceivablePayment({ salesInvoiceId: invTelatLama.id, paidAt: '2026-05-02', amount: sisaLama - 1, method: 'cash' }).ok,
+   'invoice lama sebagian: kurang dari sisa tetap ditolak')
+ok(S.recordReceivablePayment({ salesInvoiceId: invTelatLama.id, paidAt: '2026-05-02', amount: sisaLama, method: 'cash' }).ok,
+   'invoice lama sebagian: sisa dibayar pas diterima')
 
 // Lunasi seluruh sisanya sekaligus, jauh sebelum jatuh tempo
 const sisaSo = S.soBilling(soAwal).sisa
@@ -313,3 +352,170 @@ benih.salesOrders.filter((so) => so.paymentTerm === 'dp').forEach((so) => {
   const punya = benih.salesInvoices.filter((i) => i.salesOrderId === so.id)
   ok(punya.reduce((a, i) => a + i.dpp, 0) === nilai, `SO ${so.soNo}: jumlah jadwal (pra-PPN) = nilai SO`)
 })
+
+// Lock payment: data contoh hanya berisi pembayaran yang pas melunasi invoicenya.
+ok(benih.receivablePayments.every((p) => p.amount === benih.salesInvoices.find((i) => i.id === p.salesInvoiceId)?.total),
+   'setiap pembayaran di data contoh = total invoicenya')
+
+/* ---------------- Buka kembali SO (2026-11-11) ---------------- */
+// Harga kadang berubah setelah SO jadi: invoice (dan pembayarannya) dihapus otomatis,
+// surat jalan tetap, SO bisa diubah lagi.
+const soUndo = buatSo('2026-06-01', 'Barang undo', 4, 100000)
+const sjUndo = kirim(soUndo, '2026-06-02', 4)
+const invUndo = tagih(soUndo, '2026-06-03', 'cash', '', sjUndo)
+S.recordReceivablePayment({ salesInvoiceId: invUndo.id, paidAt: '2026-06-04', amount: invUndo.total, method: 'transfer', bukti: 'data:image/jpeg;base64,xx' })
+S.setSoFaktur(soUndo.id, 'sudah')
+const suratUndo = S.createBillingLetter({ customerId: cust.id, issuedAt: '2026-06-05', invoiceIds: [invUndo.id] }).row
+ok(soUndo.status === 'close', 'fixture: SO undo sudah close')
+
+const rinci = S.rincianBukaKembali(soUndo.id)
+ok(rinci.invoices.length === 1 && rinci.invoices[0].fakturStatus === 'sudah', 'rincian menyebut invoice dan faktur pajaknya')
+ok(rinci.payments.length === 1 && rinci.payments[0].amount === invUndo.total && rinci.payments[0].bukti === true, 'rincian menyebut pembayaran dan buktinya')
+ok(rinci.letters.includes(suratUndo.letterNo), 'rincian menyebut surat tagihan yang terdampak')
+
+const qtyOutSebelum = db.items.map((i) => i.qtyOut)
+const hasil = S.bukaKembaliSo(soUndo.id)
+ok(hasil.ok && hasil.invoiceCount === 1 && hasil.paymentCount === 1, 'buka kembali: 1 invoice dan 1 pembayaran dihapus')
+ok(!db.salesInvoices.some((i) => i.salesOrderId === soUndo.id), 'invoice SO hilang')
+ok(!db.receivablePayments.some((p) => p.salesInvoiceId === invUndo.id), 'pembayarannya ikut hilang, tidak yatim')
+ok(db.deliveryNotes.some((d) => d.id === sjUndo.id), 'surat jalan tetap ada')
+ok(soUndo.lines[0].qtyDelivered === 4, 'qty terkirim tidak berubah')
+ok(db.items.every((it, k) => it.qtyOut === qtyOutSebelum[k]), 'stok barang tidak berubah')
+ok(soUndo.status === 'open' && S.soPaymentStatus(soUndo) === 'pending', 'SO kembali open + pending')
+ok(soUndo.fakturStatus === 'belum', 'buka kembali: status faktur SO kembali belum')
+const suratSetelah = db.billingLetters.find((l) => l.id === suratUndo.id)
+ok(suratSetelah && suratSetelah.invoices[0].dibatalkan === true, 'surat tagihan tetap ada, barisnya ditandai dibatalkan')
+
+// Harga diubah, invoice dibuat ulang dari surat jalan yang sama
+const ubahHarga = S.saveSalesOrder({ ...soUndo, lines: soUndo.lines.map((l) => ({ ...l, unitPrice: 120000 })) }, soUndo.id)
+ok(ubahHarga.ok, 'SO bisa diubah harganya setelah dibuka kembali')
+ok(S.deliveryNoteValue(sjUndo) === 480000, `nilai surat jalan ikut harga baru (${S.deliveryNoteValue(sjUndo)})`)
+const invBaru = tagih(soUndo, '2026-06-06', 'cash', '', sjUndo)
+ok(invBaru && invBaru.dpp === 480000, 'invoice baru memakai harga baru')
+ok(soUndo.status === 'open', 'setelah diinvoice ulang SO tetap open sampai ditandai faktur')
+S.setSoFaktur(soUndo.id, 'sudah')
+const invSusulan = db.salesInvoices.find((i) => i.id === invBaru.id)
+ok(invSusulan.fakturStatus === 'sudah' && soUndo.status === 'close', 'ditandai faktur lagi: close, invoicenya ikut sudah')
+
+ok(!S.bukaKembaliSo(soCancel.id).ok, 'SO cancel tidak bisa dibuka kembali')
+ok(!S.bukaKembaliSo(soSebagian.id).ok, 'SO tanpa invoice tidak perlu dibuka kembali')
+
+// SO berjadwal: jadwal bisa diterbitkan ulang
+const soJ = soBayar('dp', { dpAmount: 1000000, cicilanCount: 2, tempoDays: 30 }, 5000000).row
+S.terbitkanJadwalTagihan(soJ.id, { invoiceDate: '2026-06-01' })
+ok(S.bukaKembaliSo(soJ.id).ok, 'SO berjadwal dibuka kembali')
+ok(S.terbitkanJadwalTagihan(soJ.id, { invoiceDate: '2026-06-02' }).ok, 'jadwal bisa diterbitkan ulang')
+// id invoice yang dihapus bisa dipakai ulang oleh nextId: surat lama tidak boleh menempel ke invoice baru
+ok(!S.billingLettersOfInvoice(invBaru.id).some((l) => l.id === suratUndo.id),
+   `surat tagihan lama yang dibatalkan tidak ikut invoice baru (id lama ${invUndo.id}, id baru ${invBaru.id})`)
+
+/* ---------------- PPN ikut supplier (2026-11-11) ---------------- */
+const P = await import('./src/services/purchasing.js')
+const supPpn = P.saveSupplier({ name: 'Supplier PKP', address: '-', phone: '-', pic: '-', kenaPpn: true })
+const supNon = P.saveSupplier({ name: 'Supplier Non PKP', address: '-', phone: '-', pic: '-', kenaPpn: false })
+const supLama = P.saveSupplier({ name: 'Supplier lama tanpa penanda', address: '-', phone: '-', pic: '-' })
+delete supLama.kenaPpn
+const beli = (sup, no) => P.savePurchaseInvoice({ supplierId: sup.id, invoiceNo: no, invoiceDate: '2026-06-01', paymentType: 'cash', dueDate: '', dpp: 1000000, note: '' })
+ok(beli(supPpn, 'PB-1').ppn === 110000, 'supplier kena PPN: invoice pembelian PPN 11%')
+const nonPpn = beli(supNon, 'PB-2')
+ok(nonPpn.ppn === 0 && nonPpn.total === 1000000 && nonPpn.ppnEnabled === false, 'supplier non-PPN: invoice pembelian tanpa PPN')
+ok(beli(supLama, 'PB-3').ppn === 110000, 'supplier lama tanpa penanda dianggap kena PPN')
+ok(P.supplierKenaPpn(supLama) === true && P.supplierKenaPpn(supNon) === false, 'supplierKenaPpn membaca penanda dengan bawaan benar')
+
+/* ---------------- Nunggak per customer (2026-11-11) ---------------- */
+// Customer nunggak 3 nota -> satu kartu "nunggak 3x" dan satu surat tagihan berisi ketiganya.
+const kelompok = W.worklist().nunggakCustomer
+const nunggakPerInvoice = W.worklist().nunggak
+ok(kelompok.length > 0, `fixture: ada ${kelompok.length} customer nunggak`)
+const kc = kelompok.find((k) => k.id === cust.id)
+const punyaCust = nunggakPerInvoice.filter((c) => S.salesInvoiceRows().find((r) => r.id === c.id)?.customerId === cust.id)
+ok(kc && kc.jumlahNunggak === punyaCust.length, `customer uji nunggak ${kc?.jumlahNunggak}x = jumlah nota telatnya (${punyaCust.length})`)
+ok(kc.outstanding === punyaCust.reduce((a, c) => a + c.outstanding, 0), 'total nunggak = jumlah sisa nota telat')
+ok(kc.invoiceIds.length === kc.jumlahNunggak, 'kartu membawa semua nota telat untuk satu surat tagihan')
+ok(kelompok.reduce((a, k) => a + k.jumlahNunggak, 0) === nunggakPerInvoice.length, 'tidak ada nota telat yang hilang dari pengelompokan')
+const telatKelompok = kelompok.map((k) => k.hariTelat)
+ok(telatKelompok.every((v, i) => i === 0 || telatKelompok[i - 1] >= v), 'customer yang paling lama telat di atas')
+const satuSurat = S.createBillingLetter({ customerId: cust.id, issuedAt: '2026-07-01', invoiceIds: kc.invoiceIds })
+ok(satuSurat.ok && satuSurat.row.invoices.length === kc.jumlahNunggak, `satu surat tagihan memuat ${satuSurat.row?.invoices.length} nota telat`)
+
+/* ---------------- Faktur di tingkat SO: data lama ---------------- */
+// Data lama menyimpan faktur per invoice. SO tanpa penanda diturunkan sekali:
+// sudah faktur bila punya invoice dan semuanya 'sudah'.
+const soLamaF = buatSo('2026-08-01', 'Data lama faktur', 1, 100000)
+const invLamaF = tagih(soLamaF, '2026-08-02', 'cash', '', kirim(soLamaF, '2026-08-02', 1))
+invLamaF.fakturStatus = 'sudah'
+delete soLamaF.fakturStatus
+S.syncAllSoStatus()
+ok(soLamaF.fakturStatus === 'sudah' && soLamaF.status === 'close', 'data lama: invoice sudah faktur -> SO sudah faktur + close')
+const soLamaB = buatSo('2026-08-01', 'Data lama belum', 1, 100000)
+tagih(soLamaB, '2026-08-02', 'cash', '', kirim(soLamaB, '2026-08-02', 1))
+delete soLamaB.fakturStatus
+S.syncAllSoStatus()
+ok(soLamaB.fakturStatus === 'belum' && soLamaB.status === 'open', 'data lama: invoice belum faktur -> SO belum faktur + open')
+
+// Data contoh: status faktur invoice sama dengan SO-nya, dan Close hanya bila sudah faktur.
+ok(benih.salesInvoices.every((i) => i.fakturStatus === (benih.salesOrders.find((so) => so.id === i.salesOrderId).fakturStatus === 'sudah' ? 'sudah' : 'belum')),
+   'data contoh: faktur invoice mengikuti SO')
+ok(benih.salesOrders.every((so) => so.status === 'cancel' || (so.status === 'close') === (so.fakturStatus === 'sudah')),
+   'data contoh: close tepat pada SO sudah faktur')
+
+/* ---------------- Rekap ikut Excel + pembelian (2026-11-27) ---------------- */
+const R = await import('./src/services/rekap.js')
+const { sheetData } = await import('./src/shared/utils/excel.js')
+if (!db.cashAccounts.length) db.cashAccounts.push({ id: 1, code: 'CASH-001', name: 'Cash Tunai', type: 'CASH' })
+
+const tiga = [{ id: 1, paidAt: '2026-01-02', amount: 300 }, { id: 2, paidAt: '2026-01-03', amount: 300 }, { id: 3, paidAt: '2026-01-04', amount: 400 }]
+const lab = R.labelPembayaran(tiga, 1000)
+ok(lab.get(1) === 'DP-1' && lab.get(2) === 'DP-2' && lab.get(3) === 'Lunas', 'keterangan otomatis DP-1, DP-2, Lunas')
+const bd = R.barisDatabase(1000, tiga)
+ok(bd.dp1 === 300 && bd.dp2 === 300 && bd.dp3 === null && bd.pelunasan === 400 && bd.sisa === 0 && bd.nominalValid === 1000, 'baris DATABASE: DP-1, DP-2, pelunasan, sisa 0')
+const lima = [1, 2, 3, 4, 5].map((i) => ({ id: i, paidAt: `2026-01-0${i}`, amount: 100 }))
+const bd5 = R.barisDatabase(1000, lima)
+ok(bd5.dp3 === 300 && bd5.pelunasan === null && bd5.sisa === 500 && /gabungan 3/.test(bd5.ketTambahan), 'pembayaran ke-3 dst. dijumlah ke DP-3')
+ok(R.labelPembayaran([tiga[2], tiga[0]], 700).get(3) === 'Lunas', 'label dihitung ulang dari urutan setelah ada yang dihapus')
+ok(R.cashAccountLabel({ method: 'transfer' }) === 'Transfer (lama)', 'pembayaran lama tanpa akun kas tetap terbaca')
+
+const sup = P.saveSupplier({ name: 'Surya Mandiri', kenaPpn: false, bankAccount: 'BCA 588' })
+const piT = P.savePurchaseInvoice({ supplierId: sup.id, invoiceNo: 'D04826', invoiceDate: '2026-01-05', tempoDays: 30, dpp: 5294000 })
+ok(piT.dueDate === '2026-02-04' && piT.paymentType === 'tempo', 'tempo 30 hari dari 05/01 = jatuh tempo 04/02 (sama dengan Excel)')
+ok(piT.total === 5294000, 'supplier non-PPN: nilai invoice = DPP')
+const piC = P.savePurchaseInvoice({ supplierId: sup.id, invoiceNo: 'SRP030126', invoiceDate: '2026-01-03', tempoDays: 0, dpp: 144000 })
+ok(piC.paymentType === 'cash' && piC.dueDate === '', 'tempo 0 = cash, tanpa jatuh tempo')
+ok(!P.recordPurchasePayment({ purchaseInvoiceId: piC.id, paidAt: '2026-01-03', amount: 144000 }).ok, 'bayar hutang tanpa pilih kas/bank ditolak')
+ok(P.recordPurchasePayment({ purchaseInvoiceId: piC.id, paidAt: '2026-01-03', amount: 144000, cashAccountId: db.cashAccounts[0].id }).ok, 'bayar hutang dari kas')
+const hs = P.hutangPerSupplier().find((s) => s.id === sup.id)
+ok(hs.invoiceCount === 2 && hs.outstanding === 5294000, 'hutang per supplier: 2 invoice, sisa 5.294.000')
+
+const shP = R.sheetsPembelian(P.purchaseInvoiceRows().filter((r) => r.supplierId === sup.id))
+ok(shP.map((s) => s.name).join() === 'DATABASE,INVOICE,PEMBAYARAN,SUPPLIER,KAS BANK', 'rekap pembelian: 5 sheet seperti Excel')
+const dataDb = sheetData(shP[0])
+ok(dataDb[0].length === 18 && dataDb[0][7].value === 'NOMINAL VALID', 'sheet DATABASE pembelian: 18 kolom')
+ok(dataDb[1][3].type === Date && dataDb[1][6].type === Number, 'tanggal = Date, nominal = Number')
+ok(shP[4].rows.find((a) => a.code === 'CASH-001').total === 144000, 'KAS BANK menjumlah pembayaran per akun')
+const shJ = R.sheetsPenjualan(S.salesInvoiceRows())
+ok(shJ.map((s) => s.name).join() === 'DATABASE,INVOICE,PEMBAYARAN,CUSTOMER,KAS BANK' && sheetData(shJ[0])[0].length === 20, 'rekap penjualan: 5 sheet, DATABASE 20 kolom')
+// Langkah berikutnya nota pembelian
+const tahap = (inv) => P.purchaseInvoiceRows().find((r) => r.id === inv.id)
+ok(tahap(piT).next === 'barang' && tahap(piT).barangKurang === 5294000, 'nota tanpa barang: langkah berikutnya isi barang')
+P.saveItem({ purchaseInvoiceId: piT.id, name: 'Plat', unit: 'pcs', qty: 10, unitPrice: 529400 })
+ok(tahap(piT).next === 'bayar', 'barang pas dengan nilai nota: langkah berikutnya bayar')
+P.saveItem({ purchaseInvoiceId: piC.id, name: 'Baut', unit: 'pcs', qty: 1, unitPrice: 144000 })
+ok(tahap(piC).next === 'selesai', 'barang pas + lunas: selesai')
+// Langkah berikutnya SO (tombol utama di daftar SO)
+const soL = buatSo('2026-09-01', 'Langkah', 2, 50000)
+ok(S.soLangkah(soL) === 'kirim', 'SO baru: langkah kirim')
+const sjL = kirim(soL, '2026-09-02', 2)
+ok(S.soLangkah(soL) === 'nota', 'terkirim penuh: langkah buat nota')
+const invL = tagih(soL, '2026-09-03', 'cash', '', sjL)
+ok(S.soLangkah(soL) === 'faktur', 'sudah nota, belum faktur: langkah faktur')
+S.setSoFaktur(soL.id, 'sudah')
+ok(S.soLangkah(soL) === 'bayar', 'sudah faktur, belum dibayar: langkah terima bayar')
+S.recordReceivablePayment({ salesInvoiceId: invL.id, paidAt: '2026-09-04', amount: S.salesInvoiceSummary(invL).outstanding, method: 'cash' })
+ok(S.soLangkah(soL) === 'selesai', 'lunas + faktur: selesai')
+ok(S.soLangkah(soCancel) === 'batal', 'SO batal: tidak ada langkah')
+
+const { terbilang } = await import('./src/shared/utils/format.js')
+ok(terbilang(1398600) === 'Satu Juta Tiga Ratus Sembilan Puluh Delapan Ribu Enam Ratus Rupiah', 'terbilang sesuai sample nota')
+ok(terbilang(111011) === 'Seratus Sebelas Ribu Sebelas Rupiah', 'terbilang seratus/sebelas: ' + terbilang(111011))
+const { tinggiKertas } = await import('./src/shared/utils/cetak.js')
+ok(tinggiKertas(500) === 14 && tinggiKertas(600) === 28, 'nota pendek 14 cm, panjang 28 cm')

@@ -35,18 +35,18 @@ const columns = [
 
 <template>
   <div>
-    <PageHeader title="Master Barang" subtitle="Barang berasal dari Input Barang dan selalu terhubung ke satu invoice supplier.">
+    <PageHeader title="Master Barang" subtitle="Barang dicatat di halaman nota supplier dan selalu terhubung ke nota asalnya.">
       <template #actions>
-        <RouterLink class="btn-primary" :to="{ name: 'item-entry' }">Input Barang</RouterLink>
+        <RouterLink class="btn-primary" :to="{ name: 'purchase-invoices' }">Catat Barang lewat Nota Supplier</RouterLink>
       </template>
     </PageHeader>
 
     <EmptyState
       v-if="!rows.length"
       title="Belum ada barang"
-      description="Barang dibuat lewat halaman Input Barang, dengan memilih invoice supplier asalnya."
+      description="Barang dicatat di halaman nota supplier: Pembelian → buka nota → isi barang."
     >
-      <RouterLink class="btn-primary" :to="{ name: 'item-entry' }">Buka Input Barang</RouterLink>
+      <RouterLink class="btn-primary" :to="{ name: 'purchase-invoices' }">Catat Barang lewat Nota Supplier</RouterLink>
     </EmptyState>
 
     <DataTable v-else :columns="columns" :rows="rows" search-placeholder="Cari barang atau supplier...">

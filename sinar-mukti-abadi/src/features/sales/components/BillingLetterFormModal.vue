@@ -12,6 +12,8 @@ import { useToast } from '@/shared/composables/useToast'
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
   invoice: { type: Object, default: null },
+  // Dari kartu Nunggak di dashboard: semua nota telat customer itu langsung dicentang.
+  preselect: { type: Array, default: () => [] },
 })
 const emit = defineEmits(['update:modelValue', 'saved'])
 const toast = useToast()
@@ -36,7 +38,7 @@ watch(
     if (!props.modelValue || !props.invoice) return
     issuedAt.value = today()
     note.value = ''
-    selected.value = [props.invoice.id]
+    selected.value = props.preselect.length ? [...props.preselect] : [props.invoice.id]
   },
   { immediate: true },
 )

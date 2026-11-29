@@ -5,10 +5,10 @@
 @layer base {
   html { -webkit-text-size-adjust: 100%; }
   body {
-    /* Figure-ground: latar cream yang jelas "di belakang", permukaan kartu di atasnya. */
-    background: #f3eee3;
+    /* Figure-ground: latar abu muda yang jelas "di belakang", permukaan kartu di atasnya. */
+    background: #f1f4f1;
     color: #111111;
-    font-family: 'Figtree', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    font-family: Calibri, Carlito, 'Segoe UI', Arial, sans-serif;
     font-size: 14px;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
@@ -43,16 +43,16 @@
 
   /* Kosakata warna, satu warna satu arti di seluruh aplikasi:
        netral    = belum mulai / tidak perlu tindakan
-       jalan     = sedang berjalan, aksi normal   (hitam di atas cream)
-       perhatian = perlu ditindak                 (burnt orange, aksen utama)
-       masalah   = telat / salah                  (rust, sengaja beda dari orange)
-       selesai   = lunas / tuntas                 (olive)
+       jalan     = sedang berjalan, aksi normal   (hitam di atas abu)
+       perhatian = perlu ditindak                 (oranye roda gigi logo)
+       masalah   = telat / salah                  (merah)
+       selesai   = lunas / tuntas                 (hijau muda logo)
      Warna dipilih dengan mengganti kelas .tone-* pada elemen induk, bukan dengan
      menyusun nama kelas saat jalan: nama kelas Tailwind harus statis supaya ikut
      ter-build, kalau tidak warnanya hilang tanpa error. Lihat shared/utils/tone.js. */
   .tone-netral { --tone-bg: theme('colors.slate.100'); --tone-line: theme('colors.slate.300'); --tone-text: theme('colors.slate.600'); }
   .tone-jalan { --tone-bg: theme('colors.slate.200'); --tone-line: theme('colors.slate.900'); --tone-text: theme('colors.slate.900'); }
-  .tone-perhatian { --tone-bg: theme('colors.brand.50'); --tone-line: theme('colors.brand.500'); --tone-text: theme('colors.brand.700'); }
+  .tone-perhatian { --tone-bg: theme('colors.accent.50'); --tone-line: theme('colors.accent.400'); --tone-text: theme('colors.accent.700'); }
   .tone-masalah { --tone-bg: theme('colors.rust.50'); --tone-line: theme('colors.rust.600'); --tone-text: theme('colors.rust.700'); }
   .tone-selesai { --tone-bg: theme('colors.olive.50'); --tone-line: theme('colors.olive.500'); --tone-text: theme('colors.olive.700'); }
 
@@ -105,12 +105,23 @@
     100% { transform: translateY(0); opacity: 1; }
   }
 
+  /* Tabel cetak nota: semua garis 1px hitam, jadi tidak ada yang tebal/tipis. */
+  .nota-tbl { border-collapse: collapse; }
+  .nota-tbl th, .nota-tbl td { border: 1px solid #000; padding: 4px 8px; }
+  .nota-tbl th { font-weight: 700; text-align: center; }
+  /* Sel di bawah tabel pada sample (Terbilang, kota-tanggal): tanpa garis kecuali garis atas. */
+  .nota-tbl td.nota-lepas { border-left: 0; border-bottom: 0; }
+
   .reel-count { @apply inline-flex min-w-[1.5rem] justify-center rounded-full px-1.5 py-px text-xs font-bold; }
 }
+
+/* Lebar kertas continuous form dot matrix (lihat shared/utils/cetak.js); layar = kertas. */
+.print-area { width: 24.1cm; max-width: 100%; padding: 4mm 8mm 6mm; color: #000; }
 
 @media print {
   body { background: #fff; }
   .no-print { display: none !important; }
-  .print-area { box-shadow: none !important; border: 0 !important; padding: 0 !important; }
-  @page { size: A4; margin: 14mm; }
+  .print-area { box-shadow: none !important; border: 0 !important; border-radius: 0 !important; margin: 0 !important; max-width: none !important; }
+  /* margin 0 membuat browser tidak mencetak header/footer (tanggal, URL, nomor halaman). Ukuran diisi cetak.js. */
+  @page { margin: 0; }
 }

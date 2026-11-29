@@ -19,7 +19,8 @@ const editingId = computed(() => (route.name === 'sales-order-edit' ? Number(rou
 const gate = computed(() => canCreateSo())
 
 const form = ref({
-  customerId: db.customers[0]?.id || null, orderDate: today(), poNo: '', note: '',
+  // Customer sengaja kosong: kalau terisi otomatis, gampang tersimpan ke customer yang salah.
+  customerId: null, orderDate: today(), poNo: '', note: '',
   // Kesepakatan bayar disepakati di sini, bukan saat membuat invoice.
   paymentTerm: 'full', tempoDays: 30, cicilanCount: 1, dpAmount: 0,
   lines: [],
@@ -51,6 +52,7 @@ onMounted(() => {
   }
 })
 
+const customerName = computed(() => find('customers', form.value.customerId)?.name || '')
 const total = computed(() => form.value.lines.reduce((a, l) => a + Number(l.qty || 0) * Number(l.unitPrice || 0), 0))
 
 const TERMS = [
@@ -93,15 +95,14 @@ function submit() {
   <div>
     <PageHeader
       :title="editingId ? 'Ubah Sales Order' : 'Buat Sales Order'"
-      :subtitle="features.soLineMode === 'master' ? 'Baris SO wajib dipilih dari master barang.' : 'Baris SO diketik manual sesuai SO customer.'"
     >
       <template #actions>
-        <RouterLink class="btn-secondary" :to="{ name: 'sales-orders' }">Batal</RouterLink>
+        <RouterLink class="btn-secondary" :to="editingId ? { name: 'sales-order-detail', params: { id: editingId } } : { name: 'sales-orders' }">← Kembali</RouterLink>
       </template>
     </PageHeader>
 
     <EmptyState v-if="!gate.ok" title="Belum bisa membuat Sales Order" :description="gate.message">
-      <RouterLink class="btn-primary" :to="{ name: 'item-entry' }">Buka Input Barang</RouterLink>
+      <RouterLink class="btn-primary" :to="{ name: 'purchase-invoices' }">Catat Barang lewat Nota Supplier</RouterLink>
     </EmptyState>
 
     <EmptyState v-else-if="!db.customers.length" title="Belum ada customer" description="Tambahkan data customer terlebih dahulu.">
@@ -110,11 +111,13 @@ function submit() {
 
     <form v-else class="space-y-6" @submit.prevent="submit">
       <div class="card-pad">
+        <h2 class="mb-3 text-sm font-semibold text-slate-900">1 · Customer & tanggal</h2>
         <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <label class="label">Customer</label>
-            <select v-model="form.customerId" class="input">
-              <option v-for="c in db.customers" :key="c.id" :value="c.id">{{ c.name }}</option>
+            <select v-model="form.customerId" class="input" :class="!form.customerId ? 'ring-2 ring-accent-300' : ''">
+              <option :value="null" disabled>Pilih customer…</option>
+              <option v-for="c in db.customers" :key="c.id" :value="c.id">{{ c.code }} · {{ c.name }}</option>
             </select>
           </div>
           <div>
@@ -123,18 +126,21 @@ function submit() {
           </div>
           <div>
             <label class="label">No. PO</label>
-            <input v-model.trim="form.poNo" class="input" placeholder="Nomor PO customer" />
+            <input v-model.trim="form.poNo" class="input"  />
           </div>
           <div>
             <label class="label">Catatan</label>
-            <input v-model.trim="form.note" class="input" placeholder="Opsional" />
+            <input v-model.trim="form.note" class="input"  />
           </div>
         </div>
       </div>
 
+      <SoLineEditorMaster v-if="features.soLineMode === 'master'" v-model="form.lines" />
+      <SoLineEditorManual v-else v-model="form.lines" />
+
       <div class="card-pad">
-        <h2 class="mb-1 text-sm font-semibold text-slate-900">Kesepakatan Pembayaran</h2>
-        <p class="mb-3 text-xs text-slate-500">Dipilih di sini sekali. Invoice nanti mengikuti kesepakatan ini.</p>
+        <h2 class="mb-3 text-sm font-semibold text-slate-900">3 · Cara bayar</h2>
+
 
         <div class="grid gap-2 sm:grid-cols-3">
           <label
@@ -146,7 +152,6 @@ function submit() {
               <input v-model="form.paymentTerm" type="radio" :value="t.key" class="h-4 w-4" />
               <span class="font-semibold text-slate-900">{{ t.label }}</span>
             </span>
-            <span class="mt-1 block text-xs text-slate-500">{{ t.ket }}</span>
           </label>
         </div>
 
@@ -183,17 +188,16 @@ function submit() {
         </div>
       </div>
 
-      <SoLineEditorMaster v-if="features.soLineMode === 'master'" v-model="form.lines" />
-      <SoLineEditorManual v-else v-model="form.lines" />
-
-      <div class="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-slate-200 bg-white px-5 py-4">
-        <p class="text-sm text-slate-500">Nilai Sales Order</p>
-        <p class="text-xl font-semibold text-slate-900">{{ rupiah(total) }}</p>
-      </div>
-
-      <div class="flex justify-end gap-2">
-        <RouterLink class="btn-secondary" :to="{ name: 'sales-orders' }">Batal</RouterLink>
-        <button class="btn-primary" type="submit">{{ editingId ? 'Simpan Perubahan' : 'Simpan Sales Order' }}</button>
+      <!-- Total + simpan selalu terlihat di bawah layar -->
+      <div class="sticky bottom-0 z-20 -mx-1 flex flex-wrap items-center justify-between gap-4 rounded-lg border border-slate-300 bg-surface px-5 py-3 shadow-[0_-6px_16px_-10px_rgba(17,17,17,.25)]">
+        <div>
+          <p v-if="customerName" class="text-xs text-slate-500">{{ customerName }}</p>
+          <p class="text-xl font-semibold text-slate-900">{{ rupiah(total) }} <span class="text-xs font-normal text-slate-500">{{ features.ppn ? '+ PPN' : '' }}</span></p>
+        </div>
+        <div class="flex gap-2">
+          <RouterLink class="btn-secondary" :to="editingId ? { name: 'sales-order-detail', params: { id: editingId } } : { name: 'sales-orders' }">Batal</RouterLink>
+          <button class="btn-primary" type="submit">{{ editingId ? 'Simpan Perubahan' : 'Simpan Sales Order' }}</button>
+        </div>
       </div>
     </form>
   </div>

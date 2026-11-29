@@ -1,0 +1,2 @@
+VITE_COMPANY=st
+VITE_TITLE=CV Sinar Teknindo

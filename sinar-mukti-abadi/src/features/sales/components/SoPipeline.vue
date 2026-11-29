@@ -12,7 +12,7 @@ const billing = computed(() => soBilling(props.so))
 const progress = computed(() => soProgress(props.so))
 
 const ALASAN_CLOSE =
-  'SO jadi Close kalau barang terkirim penuh, sudah diinvoice semua, dan invoicenya sudah dibayar lunas. Surat jalan lengkap saja belum cukup.'
+  'SO jadi Close setelah semua barang terkirim dan SO ditandai Sudah Faktur. Pembayaran punya status sendiri dan boleh menyusul.'
 
 const tahap = computed(() => {
   const b = billing.value
@@ -33,15 +33,15 @@ const tahap = computed(() => {
       ket: b.invoiceCount ? `${b.invoiceCount} invoice` : 'belum',
     },
     {
-      label: 'Dibayar',
-      keadaan: b.lunas ? 'selesai' : adaMasukUang ? 'jalan' : 'belum',
-      ket: b.invoiceCount ? (b.sisa > 0 ? 'sisa ' + rupiah(b.sisa) : 'lunas') : '—',
-    },
-    {
       label: 'Close',
       keadaan: props.so.status === 'close' ? 'selesai' : 'belum',
       ket: props.so.status === 'close' ? 'selesai' : 'belum',
       title: ALASAN_CLOSE,
+    },
+    {
+      label: 'Dibayar',
+      keadaan: b.invoiceCount && b.sisa <= 0 ? 'selesai' : adaMasukUang ? 'jalan' : 'belum',
+      ket: b.invoiceCount ? (b.sisa > 0 ? 'sisa ' + rupiah(b.sisa) : 'lunas') : '—',
     },
   ]
 })

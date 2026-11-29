@@ -12,14 +12,14 @@ const form = ref({ identifier: '', password: '' })
 const error = ref('')
 const loading = ref(false)
 
-function submit() {
+async function submit() {
   error.value = ''
   if (!form.value.identifier || !form.value.password) {
     error.value = 'Silakan isi username dan password terlebih dahulu.'
     return
   }
   loading.value = true
-  const result = auth.login(form.value.identifier, form.value.password)
+  const result = await auth.login(form.value.identifier, form.value.password)
   loading.value = false
   if (!result.ok) {
     error.value = result.message
@@ -32,7 +32,8 @@ function submit() {
 <template>
   <div class="w-full max-w-[420px] rounded-lg border border-slate-200 bg-white px-8 py-9">
     <div class="mb-7 text-center">
-      <h1 class="text-[1.45rem] font-bold text-slate-900">{{ company.title }}</h1>
+      <img src="/logo.png" :alt="company.title" class="mx-auto h-auto w-full max-w-[300px]" />
+      <h1 class="sr-only">{{ company.title }}</h1>
       <p class="mt-1 text-sm font-medium text-slate-500">Masuk ke Sistem</p>
     </div>
 

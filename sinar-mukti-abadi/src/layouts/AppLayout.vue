@@ -1,4 +1,5 @@
 <script setup>
+import { konfirmasi } from '@/shared/composables/useToast'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/auth/authStore'
@@ -24,13 +25,17 @@ function toggle(title) {
 }
 
 function isActiveGroup(group) {
-  if (!group.items) return route.name === group.to?.name
+  // Menu satu pintu tetap menyala di semua halaman bagiannya (detail nota, hutang, dst.).
+  if (!group.items) {
+    const bagian = (p) => p.split('/')[1]
+    return group.to.name === 'dashboard' ? route.name === 'dashboard' : bagian(route.path) === bagian(router.resolve(group.to).path)
+  }
   return group.items.some((item) => route.name === item.to.name)
 }
 
-function logout() {
-  if (!confirm('Keluar dari aplikasi?')) return
-  auth.logout()
+async function logout() {
+  if (!(await konfirmasi('Keluar dari aplikasi?'))) return
+  await auth.logout()
   router.push({ name: 'login' })
 }
 </script>
@@ -39,9 +44,12 @@ function logout() {
   <div class="flex min-h-screen flex-col">
     <header class="no-print sticky top-0 z-30 border-b border-slate-300 bg-surface">
       <div class="mx-auto flex max-w-[1240px] items-center justify-between gap-4 px-4 py-2.5">
-        <RouterLink :to="{ name: 'dashboard' }" class="min-w-0 shrink-0">
+        <RouterLink :to="{ name: 'dashboard' }" class="flex min-w-0 shrink-0 items-center gap-2.5">
+          <img src="/logo-icon.png" alt="" class="h-9 w-9 shrink-0" />
+          <div class="min-w-0">
           <div class="truncate text-base font-bold leading-tight text-slate-900">{{ company.title }}</div>
           <div class="truncate text-xs text-slate-500">{{ company.tagline }}</div>
+          </div>
         </RouterLink>
 
         <nav class="navreel relative hidden lg:flex">

@@ -1,7 +1,8 @@
 <script setup>
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { db, find } from '@/services/db'
 import AppModal from '@/shared/components/AppModal.vue'
-import { recordReceivablePayment, recordPaymentAcrossSo, salesInvoiceSummary, soBilling } from '@/services/sales'
+import { recordReceivablePayment, recordPaymentAcrossSo, salesInvoiceSummary, soBilling, nominalSahSo } from '@/services/sales'
 import { rupiah, today } from '@/shared/utils/format'
 import { kecilkanGambar } from '@/shared/utils/image'
 import { useToast } from '@/shared/composables/useToast'
@@ -17,7 +18,12 @@ const emit = defineEmits(['update:modelValue', 'saved'])
 const toast = useToast()
 
 const sisa = ref(0)
-const form = ref({ paidAt: today(), amount: 0, method: 'transfer', note: '', bukti: '' })
+// Lock payment: hanya nominal yang pas melunasi tagihan utuh yang diterima.
+const nominalSah = ref([])
+const form = ref({ paidAt: today(), amount: 0, cashAccountId: null, note: '', bukti: '' })
+// Default ke bank yang paling sering dipakai: penerimaan customer biasanya transfer.
+const defaultAkun = () => (db.receivablePayments.at(-1)?.cashAccountId || db.cashAccounts.find((a) => a.code !== 'CASH-001')?.id || db.cashAccounts[0]?.id)
+const isCash = computed(() => find('cashAccounts', form.value.cashAccountId)?.code === 'CASH-001')
 const buktiError = ref('')
 const buktiNama = ref('')
 
@@ -26,7 +32,8 @@ watch(
   () => {
     if (!props.modelValue || !(props.invoice || props.so)) return
     sisa.value = props.so ? soBilling(props.so).sisa : salesInvoiceSummary(props.invoice).outstanding
-    form.value = { paidAt: today(), amount: sisa.value, method: 'transfer', note: '', bukti: '' }
+    nominalSah.value = props.so ? nominalSahSo(props.so.id) : [sisa.value]
+    form.value = { paidAt: today(), amount: sisa.value, cashAccountId: defaultAkun(), note: '', bukti: '' }
     buktiError.value = ''
     buktiNama.value = ''
   },
@@ -59,9 +66,12 @@ function hapusBukti() {
 function submit() {
   const data = {
     ...form.value,
-    bukti: form.value.method === 'transfer' ? form.value.bukti : '',
+    // `method` tetap diisi supaya tampilan & data lama tetap konsisten.
+    method: isCash.value ? 'cash' : 'transfer',
+    bukti: isCash.value ? '' : form.value.bukti,
     amount: Number(form.value.amount),
   }
+  if (!find('cashAccounts', data.cashAccountId)) return toast.error('Pilih diterima di kas/bank mana.')
   const res = props.so
     ? recordPaymentAcrossSo(props.so.id, data)
     : recordReceivablePayment({ ...data, salesInvoiceId: props.invoice.id })
@@ -91,20 +101,28 @@ function submit() {
       <div>
         <label class="label">Jumlah (sisa {{ rupiah(sisa) }})</label>
         <input v-model.number="form.amount" class="input" type="number" min="0" step="1" />
-        <p v-if="so" class="mt-1 text-xs text-slate-500">
-          Dialokasikan otomatis ke tagihan yang jatuh temponya paling dekat lebih dulu,
-          jadi bisa dipakai untuk melunasi beberapa cicilan sekaligus.
+        <div v-if="so && nominalSah.length > 1" class="mt-2 flex flex-wrap gap-1.5">
+          <button
+            v-for="(n, i) in nominalSah"
+            :key="n"
+            type="button"
+            class="btn-sm"
+            :class="Number(form.amount) === n ? 'btn-primary' : 'btn-secondary'"
+            @click="form.amount = n"
+          >{{ i + 1 }} tagihan · {{ rupiah(n) }}</button>
+        </div>
+        <p class="mt-1 text-xs text-slate-500">
+          <template v-if="so">Dialokasikan ke tagihan yang jatuh temponya paling dekat lebih dulu. </template>
+          Nominal harus pas melunasi tagihan; uang yang kurang tidak bisa dicatat.
         </p>
       </div>
       <div>
-        <label class="label">Metode</label>
-        <select v-model="form.method" class="input">
-          <option value="transfer">Transfer</option>
-          <option value="cash">Cash</option>
-          <option value="giro">Giro</option>
+        <label class="label">Diterima di</label>
+        <select v-model="form.cashAccountId" class="input">
+          <option v-for="a in db.cashAccounts" :key="a.id" :value="a.id">{{ a.code }} · {{ a.name }}</option>
         </select>
       </div>
-      <div v-if="form.method === 'transfer'">
+      <div v-if="!isCash">
         <label class="label">Bukti Transfer <span class="font-normal text-slate-500">(opsional)</span></label>
         <input type="file" accept="image/*" class="input" @change="pilihBukti" />
         <p v-if="buktiError" class="mt-1 text-xs font-semibold text-rust-700">{{ buktiError }}</p>

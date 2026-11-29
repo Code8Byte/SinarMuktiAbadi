@@ -1,12 +1,20 @@
-# Website CV Sinar Mukti Abadi & CV Sinar Tekindo
+# Website CV Sinar Mukti Abadi
 
-Dua project Vue 3 yang berdiri sendiri. Masing-masing punya `package.json`, `node_modules`, dan build sendiri.
+Project Vue 3 + API PHP/MySQL di folder `sinar-mukti-abadi/`.
 
 | Folder | Perusahaan | Domain | Port dev |
 |---|---|---|---|
 | `sinar-mukti-abadi/` | CV Sinar Mukti Abadi | sinarmuktiabadi.my.id | 5173 |
-| `sinar-tekindo/` | CV Sinar Tekindo | sinartekindo.my.id | 5174 |
 
-Lihat README di tiap folder untuk cara menjalankan dan deploy.
+Lihat `sinar-mukti-abadi/README.md` untuk cara menjalankan dan deploy.
 
-`customer request/` berisi diagram alur dari customer, `prompt-website-sma-st.md` berisi brief awal.
+Semua dokumen ada di `docs/`:
+
+| Folder | Isi |
+|---|---|
+| `docs/sample-customer/` | Contoh Excel asli customer (nota, surat jalan, record order, rekap) — acuan format cetak dan penomoran |
+| `docs/permintaan-customer/` | Diagram alur dari customer dan screenshot laporan error |
+| `docs/brief/` | Brief awal project |
+| `docs/alur-penjualan/` | Diagram alur, ERD, dan deck serah terima |
+| `docs/dokumentasi-teknis/` | Dokumentasi teknis (md, docx, pdf) |
+| `docs/superpowers/` | Catatan rencana dan desain pengembangan |

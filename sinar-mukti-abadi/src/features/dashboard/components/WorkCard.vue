@@ -21,8 +21,8 @@ defineProps({
       <p class="shrink-0 text-base font-bold tabular-nums text-slate-900">{{ rupiah(amount) }}</p>
     </div>
     <p v-if="subtitle" class="truncate text-sm text-slate-700">{{ subtitle }}</p>
-    <p v-for="l in lines" :key="l" class="mt-0.5 text-xs text-slate-500">{{ l }}</p>
-    <div class="mt-2.5 flex items-center gap-2 border-t border-slate-200 pt-2.5">
+    <p v-if="lines.length" class="mt-1 text-xs text-slate-500">{{ lines.join(' · ') }}</p>
+    <div class="mt-2.5 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-2.5">
       <slot name="actions" />
     </div>
   </div>

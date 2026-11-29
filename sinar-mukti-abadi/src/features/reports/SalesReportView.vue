@@ -10,7 +10,8 @@ import { db } from '@/services/db'
 import { salesInvoiceRows } from '@/services/sales'
 import { features } from '@/config/company'
 import { rupiah, tanggal } from '@/shared/utils/format'
-import { exportCsv } from '@/shared/utils/csv'
+import { unduhExcel, sheetDariKolom } from '@/shared/utils/excel'
+import { sheetsPenjualan } from '@/services/rekap'
 
 const { from, to, inRange } = useDateRange()
 const status = ref('semua')
@@ -40,13 +41,14 @@ const columns = [
   { key: 'paid', label: 'Dibayar', align: 'right', raw: (r) => r.paid },
   { key: 'status', label: 'Status' },
 ]
+const unduh = () => unduhExcel(`rekap-penjualan${[from.value, to.value].filter(Boolean).map((d) => "_" + d).join("")}.xlsx`, sheetsPenjualan(rows.value))
 </script>
 
 <template>
   <div>
     <PageHeader title="Rekap Penjualan" subtitle="Seluruh invoice penjualan beserta status faktur dan pembayaran.">
       <template #actions>
-        <button class="btn-secondary" :disabled="!rows.length" @click="exportCsv('rekap-penjualan.csv', columns, rows)">Export CSV</button>
+        <button class="btn-primary" :disabled="!rows.length" @click="unduh">Unduh Excel</button>
       </template>
     </PageHeader>
 

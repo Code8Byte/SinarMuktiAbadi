@@ -1,4 +1,5 @@
 <script setup>
+import { konfirmasi } from '@/shared/composables/useToast'
 import { tahapLabel } from '@/services/numbering'
 import { computed } from 'vue'
 import PageHeader from '@/shared/components/PageHeader.vue'
@@ -36,8 +37,8 @@ const columns = [
   { key: 'aksi', label: '' },
 ]
 
-function hapus(row) {
-  if (!confirm(`Hapus surat jalan ${row.sjNo}?`)) return
+async function hapus(row) {
+  if (!(await konfirmasi(`Hapus surat jalan ${row.sjNo}?`))) return
   const res = deleteDeliveryNote(row.id)
   res.ok ? toast.success('Surat jalan dihapus.') : toast.error(res.message)
 }

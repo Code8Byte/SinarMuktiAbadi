@@ -1,129 +1,76 @@
 <script setup>
 import { computed, ref } from 'vue'
 import PageHeader from '@/shared/components/PageHeader.vue'
-import DataTable from '@/shared/components/DataTable.vue'
 import StatCard from '@/shared/components/StatCard.vue'
 import StatusBadge from '@/shared/components/StatusBadge.vue'
-import AppModal from '@/shared/components/AppModal.vue'
-import { purchaseInvoiceRows, recordPurchasePayment } from '@/services/purchasing'
+import { hutangPerSupplier } from '@/services/purchasing'
 import { rupiah, tanggal, today } from '@/shared/utils/format'
-import { useToast } from '@/shared/composables/useToast'
 
-const toast = useToast()
-const filter = ref('belum')
-
-const all = computed(() => purchaseInvoiceRows())
-const rows = computed(() => (filter.value === 'semua' ? all.value : all.value.filter((r) => r.status === filter.value)))
-
-const columns = [
-  { key: 'invoiceNo', label: 'No. Invoice' },
-  { key: 'supplierName', label: 'Supplier' },
-  { key: 'invoiceDate', label: 'Tanggal', raw: (r) => r.invoiceDate },
-  { key: 'paymentType', label: 'Pembayaran' },
-  { key: 'dueDate', label: 'Jatuh Tempo', raw: (r) => r.dueDate },
-  { key: 'total', label: 'Total', align: 'right', raw: (r) => r.total },
-  { key: 'paid', label: 'Dibayar', align: 'right', raw: (r) => r.paid },
-  { key: 'outstanding', label: 'Sisa', align: 'right', raw: (r) => r.outstanding },
-  { key: 'status', label: 'Status' },
-  { key: 'aksi', label: '' },
-]
-
-const payOpen = ref(false)
-const target = ref(null)
-const payForm = ref({ paidAt: today(), amount: 0, method: 'transfer', note: '' })
-
-function openPay(row) {
-  target.value = row
-  payForm.value = { paidAt: today(), amount: row.outstanding, method: 'transfer', note: '' }
-  payOpen.value = true
-}
-
-function submitPay() {
-  const res = recordPurchasePayment({ ...payForm.value, purchaseInvoiceId: target.value.id, amount: Number(payForm.value.amount) })
-  if (!res.ok) return toast.error(res.message)
-  toast.success('Pembayaran hutang dicatat.')
-  payOpen.value = false
-}
-
-function isOverdue(row) {
-  return row.status !== 'lunas' && row.paymentType === 'tempo' && row.dueDate && row.dueDate < today()
-}
+// Ikut sheet SUPPLIER di Excel customer: satu baris per supplier, klik untuk lihat notanya.
+const semua = ref(false)
+const list = computed(() =>
+  hutangPerSupplier()
+    .filter((s) => semua.value || s.outstanding > 0)
+    .sort((a, b) => b.outstanding - a.outstanding),
+)
+const buka = ref(null)
+const all = computed(() => hutangPerSupplier())
+const telat = (inv) => inv.outstanding > 0 && inv.dueDate && inv.dueDate < today()
 </script>
 
 <template>
   <div>
-    <PageHeader title="Hutang Supplier" subtitle="Status dihitung otomatis dari total pembayaran yang tercatat." />
+    <PageHeader title="Hutang Supplier" />
 
     <div class="mb-6 grid gap-4 sm:grid-cols-3">
-      <StatCard label="Total Hutang" :value="rupiah(all.reduce((a, r) => a + r.outstanding, 0))" tone="perhatian" />
-      <StatCard label="Invoice Belum Lunas" :value="all.filter((r) => r.status !== 'lunas').length" tone="perhatian" />
-      <StatCard label="Lewat Jatuh Tempo" :value="all.filter(isOverdue).length" tone="masalah" />
+      <StatCard label="Total Hutang" :value="rupiah(all.reduce((a, s) => a + s.outstanding, 0))" tone="perhatian" />
+      <StatCard label="Nota Belum Lunas" :value="all.reduce((a, s) => a + s.openCount, 0)" tone="perhatian" />
+      <StatCard label="Nota Lewat Jatuh Tempo" :value="all.flatMap((s) => s.invoices).filter(telat).length" tone="masalah" />
     </div>
 
-    <DataTable :columns="columns" :rows="rows" search-placeholder="Cari invoice atau supplier...">
-      <template #toolbar>
-        <select v-model="filter" class="input w-44">
-          <option value="semua">Semua status</option>
-          <option value="belum">Belum Lunas</option>
-          <option value="dp">DP / Sebagian</option>
-          <option value="lunas">Lunas</option>
-        </select>
-      </template>
-      <template #cell-invoiceNo="{ row }">
-        <RouterLink class="font-medium text-brand-600 hover:underline" :to="{ name: 'purchase-invoice-detail', params: { id: row.id } }">{{ row.invoiceNo }}</RouterLink>
-      </template>
-      <template #cell-invoiceDate="{ row }">{{ tanggal(row.invoiceDate) }}</template>
-      <template #cell-paymentType="{ row }"><StatusBadge :status="row.paymentType" /></template>
-      <template #cell-dueDate="{ row }">
-        <span :class="isOverdue(row) ? 'font-medium text-rose-600' : ''">{{ row.dueDate ? tanggal(row.dueDate) : '-' }}</span>
-      </template>
-      <template #cell-total="{ row }">{{ rupiah(row.total) }}</template>
-      <template #cell-paid="{ row }">{{ rupiah(row.paid) }}</template>
-      <template #cell-outstanding="{ row }">{{ rupiah(row.outstanding) }}</template>
-      <template #cell-status="{ row }"><StatusBadge :status="row.status" /></template>
-      <template #cell-aksi="{ row }">
-        <div class="flex justify-end">
-          <button class="btn-secondary btn-sm" :disabled="row.outstanding <= 0" @click="openPay(row)">Bayar</button>
-        </div>
-      </template>
-      <template #footer="{ rows: visible }">
-        <tr>
-          <td colspan="5" class="text-right">Total</td>
-          <td class="text-right">{{ rupiah(visible.reduce((a, r) => a + r.total, 0)) }}</td>
-          <td class="text-right">{{ rupiah(visible.reduce((a, r) => a + r.paid, 0)) }}</td>
-          <td class="text-right">{{ rupiah(visible.reduce((a, r) => a + r.outstanding, 0)) }}</td>
-          <td colspan="2"></td>
-        </tr>
-      </template>
-    </DataTable>
-
-    <AppModal v-model="payOpen" :title="'Bayar ' + (target?.invoiceNo || '')" size="sm">
-      <form id="payable-form" class="space-y-4" @submit.prevent="submitPay">
-        <div>
-          <label class="label">Tanggal Bayar</label>
-          <input v-model="payForm.paidAt" class="input" type="date" />
-        </div>
-        <div>
-          <label class="label">Jumlah (sisa {{ rupiah(target?.outstanding || 0) }})</label>
-          <input v-model.number="payForm.amount" class="input" type="number" min="0" step="1" />
-        </div>
-        <div>
-          <label class="label">Metode</label>
-          <select v-model="payForm.method" class="input">
-            <option value="transfer">Transfer</option>
-            <option value="cash">Cash</option>
-            <option value="giro">Giro</option>
-          </select>
-        </div>
-        <div>
-          <label class="label">Catatan</label>
-          <input v-model.trim="payForm.note" class="input" />
-        </div>
-      </form>
-      <template #footer>
-        <button class="btn-secondary" @click="payOpen = false">Batal</button>
-        <button class="btn-primary" type="submit" form="payable-form">Simpan</button>
-      </template>
-    </AppModal>
+    <div class="card">
+      <div class="flex items-center justify-between border-b border-slate-200 px-5 py-3">
+        <label class="flex items-center gap-2 text-sm"><input v-model="semua" type="checkbox" class="h-4 w-4" /> Tampilkan yang lunas</label>
+      </div>
+      <div class="table-wrap">
+        <table class="tbl whitespace-nowrap">
+          <thead><tr><th>Kode</th><th>Supplier</th><th>Rekening</th><th>U/P</th><th class="text-right">Jumlah Nota</th><th class="text-right">Hutang</th><th class="text-right">Pembayaran</th><th class="text-right">Hutang Akhir</th><th>Jatuh Tempo Terdekat</th></tr></thead>
+          <tbody>
+            <template v-for="s in list" :key="s.id">
+              <tr class="cursor-pointer hover:bg-slate-50" @click="buka = buka === s.id ? null : s.id">
+                <td class="font-mono text-xs text-slate-500">{{ s.code }}</td>
+                <td class="font-medium text-slate-800">{{ buka === s.id ? '▾' : '▸' }} {{ s.name }}</td>
+                <td class="whitespace-normal text-xs">{{ s.bankAccount || '-' }}</td>
+                <td>{{ s.pic || '-' }}</td>
+                <td class="text-right">{{ s.invoiceCount }}</td>
+                <td class="text-right">{{ rupiah(s.total) }}</td>
+                <td class="text-right">{{ rupiah(s.paid) }}</td>
+                <td class="text-right font-semibold" :class="s.outstanding > 0 ? 'text-rust-700' : 'text-olive-700'">{{ rupiah(s.outstanding) }}</td>
+                <td :class="s.nextDue && s.nextDue < today() ? 'font-semibold text-rust-700' : ''">{{ s.nextDue ? tanggal(s.nextDue) : '-' }}</td>
+              </tr>
+              <tr v-if="buka === s.id">
+                <td colspan="9" class="bg-slate-50 p-0">
+                  <table class="tbl">
+                    <tbody>
+                      <tr v-for="inv in s.invoices.filter((i) => semua || i.outstanding > 0)" :key="inv.id">
+                        <td class="pl-10">{{ tanggal(inv.invoiceDate) }}</td>
+                        <td><RouterLink class="font-medium text-brand-600 hover:underline" :to="{ name: 'purchase-invoice-detail', params: { id: inv.id } }">{{ inv.invoiceNo }}</RouterLink></td>
+                        <td>{{ inv.tempoDays ? inv.tempoDays + ' hari' : 'Cash' }}</td>
+                        <td :class="telat(inv) ? 'font-semibold text-rust-700' : ''">{{ inv.dueDate ? 'JT ' + tanggal(inv.dueDate) : '-' }}</td>
+                        <td class="text-right">{{ rupiah(inv.total) }}</td>
+                        <td class="text-right font-semibold">sisa {{ rupiah(inv.outstanding) }}</td>
+                        <td><StatusBadge :status="inv.status" /></td>
+                        <td class="text-right"><RouterLink class="btn-primary btn-sm" :to="{ name: 'purchase-invoice-detail', params: { id: inv.id } }">Bayar</RouterLink></td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </td>
+              </tr>
+            </template>
+            <tr v-if="!list.length"><td colspan="9" class="py-10 text-center text-slate-400">Tidak ada hutang.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
   </div>
 </template>
