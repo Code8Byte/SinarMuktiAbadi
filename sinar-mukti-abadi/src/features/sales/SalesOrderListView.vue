@@ -60,7 +60,9 @@ const AKSI = {
   selesai: { label: 'Lihat', sekunder: true },
   batal: { label: 'Lihat', sekunder: true },
 }
-const tujuan = (r) => r.langkah === 'barang' ? { name: 'sales-order-edit', params: { id: r.id } } : ({ name: 'sales-order-detail', params: { id: r.id }, query: AKSI[r.langkah].aksi ? { aksi: AKSI[r.langkah].aksi } : {} })
+// Owner tidak boleh ubah SO: SO tanpa barang dibuka di detail saja.
+const isiBarang = (r) => r.langkah === 'barang' && can('so.edit')
+const tujuan = (r) => isiBarang(r) ? { name: 'sales-order-edit', params: { id: r.id } } : ({ name: 'sales-order-detail', params: { id: r.id }, query: AKSI[r.langkah].aksi ? { aksi: AKSI[r.langkah].aksi } : {} })
 
 const KET = {
   barang: 'isi barang',
@@ -140,7 +142,7 @@ async function batalkan(row) {
             </div>
 
             <div class="flex w-64 items-center justify-end gap-1">
-              <RouterLink class="btn-sm" :class="AKSI[r.langkah].sekunder ? 'btn-secondary' : 'btn-primary'" :to="tujuan(r)">{{ AKSI[r.langkah].label }}</RouterLink>
+              <RouterLink class="btn-sm" :class="AKSI[r.langkah].sekunder ? 'btn-secondary' : 'btn-primary'" :to="tujuan(r)">{{ r.langkah === 'barang' && !isiBarang(r) ? 'Lihat' : AKSI[r.langkah].label }}</RouterLink>
               <RouterLink v-if="can('so.edit') && r.status === 'open'" class="btn-ghost btn-sm" :to="{ name: 'sales-order-edit', params: { id: r.id } }">Ubah</RouterLink>
               <button v-if="can('so.cancel') && r.status === 'open'" class="btn-ghost btn-sm text-rose-600 hover:bg-rose-50" @click="batalkan(r)">Batalkan</button>
             </div>
