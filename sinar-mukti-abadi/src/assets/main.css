@@ -126,6 +126,8 @@
   body { background: #fff; }
   .no-print { display: none !important; }
   .print-area { box-shadow: none !important; border: 0 !important; border-radius: 0 !important; margin: 0 !important; max-width: none !important; }
+  /* Mulai tepat dari pojok kiri-atas kertas, abaikan padding layout aplikasi. */
+  .print-area.sj-print, .print-area.inv-print { position: absolute; top: 0; left: 0; }
   /* margin 0 membuat browser tidak mencetak header/footer (tanggal, URL, nomor halaman). Ukuran diisi cetak.js. */
   @page { margin: 0; }
 }
