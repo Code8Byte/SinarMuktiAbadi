@@ -67,6 +67,10 @@ const lines = computed(() =>
             <td class="text-center">{{ l.qty }}</td>
             <td class="text-center uppercase">{{ l.unit }}</td>
           </tr>
+          <!-- Seperti form kertas: minimal 3 baris, sisanya kosong. -->
+          <tr v-for="n in Math.max(0, 3 - lines.length)" :key="'kosong' + n">
+            <td>&nbsp;</td><td></td><td></td><td></td>
+          </tr>
         </tbody>
       </table>
 
