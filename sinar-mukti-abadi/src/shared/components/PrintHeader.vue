@@ -12,7 +12,7 @@ defineProps({
     <div>
       <img v-if="company.logo" :src="company.logo" :alt="company.title" class="h-14 w-auto" />
       <h1 v-else class="text-lg font-bold uppercase tracking-wide text-slate-900">{{ company.name }}</h1>
-      <p v-if="company.address" class="mt-1 text-xs leading-relaxed text-slate-600">{{ company.address }}</p>
+      <p v-if="company.address" class="mt-1 text-sm">{{ company.address }}</p>
     </div>
     <div v-if="docTitle" class="text-right">
       <p class="text-base font-bold uppercase tracking-wider text-slate-900">{{ docTitle }}</p>

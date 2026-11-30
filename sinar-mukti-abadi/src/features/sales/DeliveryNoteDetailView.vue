@@ -44,18 +44,12 @@ const lines = computed(() =>
     <div class="print-area sj-print mx-auto rounded-lg border border-slate-200 bg-white shadow-sm">
       <PrintHeader doc-title="Surat Jalan" />
 
-      <div class="mt-5 flex justify-between gap-6 text-sm">
-        <dl class="grid grid-cols-[7rem_1fr] gap-x-1">
-          <dt>No Surat Jalan</dt><dd>: {{ sj.sjNo }}</dd>
-          <dt>Kepada</dt><dd>: {{ customer?.name }}</dd>
-          <dt>Alamat</dt><dd>: {{ customer?.address || '-' }}</dd>
-          <template v-if="so?.poNo"><dt>No. PO</dt><dd>: {{ so.poNo }}</dd></template>
-        </dl>
-        <div class="shrink-0">
-          <p>Tanggal : {{ tanggalPanjang(sj.deliveredAt) }}</p>
-          <p v-if="sj.penerima || customer?.pic">Up. {{ sj.penerima || customer.pic }}</p>
-        </div>
-      </div>
+      <dl class="grid grid-cols-[7rem_1fr_auto] gap-x-1 text-sm">
+        <dt>No Surat Jalan</dt><dd>: {{ sj.sjNo }}</dd><dd class="pl-6">Tanggal : {{ tanggalPanjang(sj.deliveredAt) }}</dd>
+        <dt>Kepada</dt><dd>: {{ customer?.name }}</dd><dd class="pl-6"><template v-if="sj.penerima || customer?.pic">Up. {{ sj.penerima || customer.pic }}</template></dd>
+        <dt>Alamat</dt><dd class="col-span-2">: {{ customer?.address || '-' }}</dd>
+        <template v-if="so?.poNo"><dt>No. PO</dt><dd class="col-span-2">: {{ so.poNo }}</dd></template>
+      </dl>
 
       <table class="nota-tbl mt-3 w-full text-sm">
         <thead>

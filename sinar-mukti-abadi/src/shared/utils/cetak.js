@@ -16,6 +16,8 @@ export function cetak() {
     style.id = 'ukuran-kertas'
     document.head.appendChild(style)
   }
-  style.textContent = `@page { size: ${LEBAR_CM}cm ${tinggi}cm; margin: 0; }`
+  // Surat jalan: kertas A4 portrait, isi di bagian atas (~14 cm pertama).
+  const ukuran = area?.classList.contains('sj-print') ? 'A4 portrait' : `${LEBAR_CM}cm ${tinggi}cm`
+  style.textContent = `@page { size: ${ukuran}; margin: 0; }`
   window.print()
 }
