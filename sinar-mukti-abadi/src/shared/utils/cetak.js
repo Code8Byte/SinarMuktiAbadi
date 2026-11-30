@@ -16,9 +16,9 @@ export function cetak() {
     style.id = 'ukuran-kertas'
     document.head.appendChild(style)
   }
-  // SJ & invoice: A4 portrait mengalir terus (tidak dipotong 14 cm), margin diatur di .print-area.
-  const a4 = area?.matches('.sj-print, .inv-print')
-  const ukuran = a4 ? 'A4 portrait' : `${LEBAR_CM}cm ${tinggi}cm`
+  // SJ & invoice: satu lembar continuous form penuh (24,1 x 28 cm), tidak dipotong 14 cm.
+  const penuh = area?.matches('.sj-print, .inv-print')
+  const ukuran = `${LEBAR_CM}cm ${penuh ? 28 : tinggi}cm`
   style.textContent = `@page { size: ${ukuran}; margin: 0; }`
   window.print()
 }
