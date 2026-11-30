@@ -119,8 +119,8 @@
 
 /* Lebar kertas continuous form dot matrix (lihat shared/utils/cetak.js); layar = kertas. */
 .print-area { width: 24.1cm; max-width: 100%; padding: 4mm 8mm 6mm; color: #000; }
-.print-area.sj-print { padding: 3mm 25mm; }
-.print-area.inv-print { padding: 3mm 25mm; }
+.print-area.sj-print { padding: 5mm 25mm 3mm; }
+.print-area.inv-print { padding: 5mm 25mm 3mm; }
 
 @media print {
   body { background: #fff; }
