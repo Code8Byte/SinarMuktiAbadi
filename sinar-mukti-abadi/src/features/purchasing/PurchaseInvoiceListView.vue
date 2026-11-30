@@ -6,7 +6,7 @@ import PageHeader from '@/shared/components/PageHeader.vue'
 import AppModal from '@/shared/components/AppModal.vue'
 import EmptyState from '@/shared/components/EmptyState.vue'
 import { db, find } from '@/services/db'
-import { purchaseInvoiceRows, savePurchaseInvoice, deletePurchaseInvoice, computeTotals, PPN_RATE, supplierKenaPpn } from '@/services/purchasing'
+import { purchaseInvoiceRows, savePurchaseInvoice, deletePurchaseInvoice, } from '@/services/purchasing'
 import { addDaysIso } from '@/services/rekap'
 import { toneClass } from '@/shared/utils/tone'
 import { rupiah, tanggal, today } from '@/shared/utils/format'
@@ -25,7 +25,7 @@ const segera = (r) => r.outstanding > 0 && !telat(r) && (!r.dueDate || r.dueDate
 const KOTAK = [
   { key: 'telat', label: 'Lewat jatuh tempo', aksi: 'Bayar sekarang', tone: 'masalah', cek: telat, nilai: (r) => r.outstanding },
   { key: 'segera', label: 'Bayar 7 hari ini', aksi: 'Cash & jatuh tempo ≤ 7 hari', tone: 'perhatian', cek: segera, nilai: (r) => r.outstanding },
-  { key: 'barang', label: 'Barang belum lengkap', aksi: 'Isi barang sesuai nota', tone: 'jalan', cek: (r) => r.next === 'barang', nilai: (r) => r.barangKurang },
+  { key: 'barang', label: 'Belum ada barang', aksi: 'Isi barang sesuai nota', tone: 'jalan', cek: (r) => r.next === 'barang', nilai: (r) => r.total },
   { key: 'hutang', label: 'Semua belum lunas', aksi: 'Total hutang', tone: 'netral', cek: (r) => r.outstanding > 0, nilai: (r) => r.outstanding },
   { key: 'selesai', label: 'Selesai', aksi: 'Barang lengkap & lunas', tone: 'selesai', cek: (r) => r.next === 'selesai', nilai: (r) => r.total },
 ]
@@ -57,11 +57,9 @@ const editingId = ref(null)
 const form = ref(blank())
 
 function blank() {
-  return { invoiceDate: today(), invoiceNo: '', supplierId: '', tempoDays: 30, dpp: null, note: '' }
+  return { invoiceDate: today(), invoiceNo: '', supplierId: '', tempoDays: 30, note: '' }
 }
 
-const kenaPpn = computed(() => supplierKenaPpn(find('suppliers', form.value.supplierId)))
-const preview = computed(() => computeTotals(form.value.dpp, kenaPpn.value))
 const jatuhTempo = computed(() => (Number(form.value.tempoDays) > 0 ? addDaysIso(form.value.invoiceDate, form.value.tempoDays) : ''))
 
 function create() {
@@ -72,7 +70,7 @@ function create() {
 
 function edit(row) {
   editingId.value = row.id
-  form.value = { invoiceDate: row.invoiceDate, invoiceNo: row.invoiceNo, supplierId: row.supplierId, tempoDays: row.tempoDays, dpp: row.dpp, note: row.note || '' }
+  form.value = { invoiceDate: row.invoiceDate, invoiceNo: row.invoiceNo, supplierId: row.supplierId, tempoDays: row.tempoDays, note: row.note || '' }
   open.value = true
 }
 
@@ -80,9 +78,8 @@ function submit() {
   const f = form.value
   if (!f.supplierId) return toast.error('Pilih supplier.')
   if (!f.invoiceNo.trim()) return toast.error('No. nota supplier wajib diisi.')
-  if (Number(f.dpp) <= 0) return toast.error('Nilai nota harus lebih dari nol.')
   if (Number(f.tempoDays) < 0) return toast.error('Tempo tidak boleh minus.')
-  const row = savePurchaseInvoice({ ...f, supplierId: Number(f.supplierId), dpp: Number(f.dpp), tempoDays: Number(f.tempoDays || 0) }, editingId.value)
+  const row = savePurchaseInvoice({ ...f, supplierId: Number(f.supplierId), tempoDays: Number(f.tempoDays || 0) }, editingId.value)
   open.value = false
   if (editingId.value) return toast.success('Nota supplier diperbarui.')
   toast.success('Nota disimpan. Sekarang isi barangnya.')
@@ -143,7 +140,7 @@ async function hapus(row) {
               <p v-else-if="telat(r)" class="font-semibold text-rust-700">Telat sejak {{ tanggal(r.dueDate) }}</p>
               <p v-else-if="r.dueDate" class="text-slate-700">JT {{ tanggal(r.dueDate) }}</p>
               <p v-else class="text-slate-700">Cash</p>
-              <p v-if="r.next === 'barang'" class="text-xs font-semibold text-accent-700">Barang kurang {{ rupiah(r.barangKurang) }}</p>
+              <p v-if="r.next === 'barang'" class="text-xs font-semibold text-accent-700">Belum ada barang</p>
               <p v-else-if="r.paid > 0 && r.outstanding > 0" class="text-xs text-slate-500">sudah DP {{ rupiah(r.paid) }}</p>
             </div>
 
@@ -192,21 +189,11 @@ async function hapus(row) {
           <p class="input bg-slate-50">{{ jatuhTempo ? tanggal(jatuhTempo) : 'Cash' }}</p>
         </div>
         <div>
-          <label class="label">Nilai Nota {{ kenaPpn ? '(sebelum PPN)' : '' }}</label>
-          <input v-model.number="form.dpp" class="input" type="number" min="0" step="1" placeholder="0" />
-        </div>
-        <div>
           <label class="label">Catatan</label>
           <input v-model.trim="form.note" class="input" placeholder="opsional" />
         </div>
 
-        <div class="sm:col-span-2 rounded-lg bg-slate-50 p-4 text-sm">
-          <template v-if="kenaPpn">
-            <div class="flex justify-between py-0.5"><span class="text-slate-500">Nilai sebelum PPN</span><span>{{ rupiah(preview.dpp) }}</span></div>
-            <div class="flex justify-between py-0.5"><span class="text-slate-500">PPN {{ Math.round(PPN_RATE * 100) }}%</span><span>{{ rupiah(preview.ppn) }}</span></div>
-          </template>
-          <div class="mt-1 flex justify-between border-t border-slate-200 pt-2 text-base font-semibold"><span>Total</span><span>{{ rupiah(preview.total) }}</span></div>
-        </div>
+        <p class="sm:col-span-2 rounded-lg bg-slate-50 p-4 text-sm text-slate-600">Nilai nota dihitung dari barang yang diisi.</p>
       </form>
       <template #footer>
         <button class="btn-secondary" @click="open = false">Batal</button>

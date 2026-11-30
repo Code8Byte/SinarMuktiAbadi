@@ -49,11 +49,12 @@ function lineTahap(line) {
 }
 
 const sjOpen = ref(false)
-const sjForm = ref({ deliveredAt: today(), note: '', lines: [] })
+const sjForm = ref({ deliveredAt: today(), penerima: '', note: '', lines: [] })
 
 function openSj() {
   sjForm.value = {
     deliveredAt: today(),
+    penerima: customer.value?.pic || '',
     note: '',
     lines: so.value.lines.map((l) => ({ salesOrderLineId: l.id, description: l.description, unit: l.unit, sisa: lineRemaining(l), qty: lineRemaining(l) })),
   }
@@ -64,6 +65,7 @@ function submitSj() {
   const res = createDeliveryNote({
     salesOrderId: so.value.id,
     deliveredAt: sjForm.value.deliveredAt,
+    penerima: sjForm.value.penerima,
     note: sjForm.value.note,
     lines: sjForm.value.lines.map((l) => ({ salesOrderLineId: l.salesOrderLineId, qty: Number(l.qty || 0) })),
   })
@@ -163,7 +165,7 @@ const sisaTotal = computed(() => (so.value ? so.value.lines.reduce((a, l) => a +
 // Tagihan milik satu invoice tertentu, jadi tetap di barisnya di tabel Invoice.
 const adaAksiKirim = computed(() => can('sj.manage') && sisaTotal.value > 0)
 const adaAksiInvoice = computed(() => can('invoice.create') && !pakaiJadwal.value && belumDiinvoice.value.length > 0)
-const adaAksiJadwal = computed(() => can('invoice.create') && pakaiJadwal.value && !jadwalSudahTerbit.value)
+const adaAksiJadwal = computed(() => can('invoice.create') && pakaiJadwal.value && !jadwalSudahTerbit.value && so.value.lines.length > 0)
 </script>
 
 <template>
@@ -247,6 +249,7 @@ const adaAksiJadwal = computed(() => can('invoice.create') && pakaiJadwal.value 
         <table class="tbl whitespace-nowrap">
           <thead><tr><th class="w-10">#</th><th>Barang</th><th class="text-right">Dipesan</th><th class="text-right">Terkirim</th><th class="text-right">Sisa</th><th>Tahap SJ</th><th class="text-right">Harga</th><th class="text-right">Subtotal</th></tr></thead>
           <tbody>
+            <tr v-if="!so.lines.length"><td colspan="8" class="text-center text-slate-500">Belum ada barang — isi lewat Ubah SO</td></tr>
             <tr v-for="(l, idx) in so.lines" :key="l.id">
               <td class="text-slate-400">{{ idx + 1 }}</td>
               <td class="whitespace-normal font-medium text-slate-800">{{ l.description }}</td>
@@ -367,6 +370,10 @@ const adaAksiJadwal = computed(() => can('invoice.create') && pakaiJadwal.value 
         <div>
           <label class="label">Tanggal Kirim</label>
           <input v-model="sjForm.deliveredAt" class="input sm:max-w-xs" type="date" />
+        </div>
+        <div>
+          <label class="label">Penerima (Up.)</label>
+          <input v-model.trim="sjForm.penerima" class="input sm:max-w-xs" placeholder="Bp Narto" />
         </div>
 
         <div class="table-wrap rounded-lg border border-slate-200">

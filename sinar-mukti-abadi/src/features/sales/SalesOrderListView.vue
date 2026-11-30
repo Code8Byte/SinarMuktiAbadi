@@ -29,6 +29,7 @@ const all = computed(() =>
 
 // Setiap kotak = satu jenis pekerjaan. Klik kotak untuk menyaring daftar.
 const KOTAK = [
+  { key: 'barang', label: 'Belum ada barang', ket: 'Isi barang lewat Ubah SO', tone: 'perhatian', cek: (r) => r.langkah === 'barang' },
   { key: 'kirim', label: 'Perlu dikirim', ket: 'Buat surat jalan', tone: 'jalan', cek: (r) => r.langkah === 'kirim' || r.langkah === 'jadwal' },
   { key: 'nota', label: 'Perlu dibuat nota', ket: 'Barang sudah dikirim', tone: 'jalan', cek: (r) => r.langkah === 'nota' },
   { key: 'faktur', label: 'Belum faktur', ket: 'Tandai sudah faktur', tone: 'perhatian', cek: (r) => r.langkah === 'faktur' },
@@ -50,6 +51,7 @@ const rows = computed(() => {
 
 // Tombol utama per SO = langkah berikutnya. Query `aksi` langsung membuka form di halaman SO.
 const AKSI = {
+  barang: { label: 'Isi Barang' },
   jadwal: { label: 'Terbitkan Tagihan' },
   kirim: { label: 'Kirim Barang', aksi: 'sj' },
   nota: { label: 'Buat Nota', aksi: 'nota' },
@@ -58,9 +60,10 @@ const AKSI = {
   selesai: { label: 'Lihat', sekunder: true },
   batal: { label: 'Lihat', sekunder: true },
 }
-const tujuan = (r) => ({ name: 'sales-order-detail', params: { id: r.id }, query: AKSI[r.langkah].aksi ? { aksi: AKSI[r.langkah].aksi } : {} })
+const tujuan = (r) => r.langkah === 'barang' ? { name: 'sales-order-edit', params: { id: r.id } } : ({ name: 'sales-order-detail', params: { id: r.id }, query: AKSI[r.langkah].aksi ? { aksi: AKSI[r.langkah].aksi } : {} })
 
 const KET = {
+  barang: 'isi barang',
   jadwal: 'tagihan DP belum terbit',
   kirim: (r) => `terkirim ${r.progress}%`,
   nota: 'nota belum dibuat',

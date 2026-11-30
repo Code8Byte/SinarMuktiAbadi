@@ -97,6 +97,7 @@ function pilih(key) {
 const tampil = computed(() => kolom.value.find((k) => k.key === aktif.value) || kolom.value[0])
 
 function ketSo(c) {
+  if (c.kosong) return ['isi barang']
   const bagian = []
   if (c.sisaQty > 0) bagian.push(`sisa ${c.sisaQty} belum dikirim`)
   if (c.sjSiap > 0) bagian.push(`${c.sjSiap} surat jalan siap ditagih`)
@@ -217,7 +218,13 @@ const tautanBuka = (c) =>
               <template #actions>
                 <!-- Choice overload: satu aksi utama per kartu, plus satu tautan yang diredam. -->
                 <RouterLink
-                  v-if="tampil.key === 'dikirim' && can('sj.manage')"
+                  v-if="tampil.key === 'dikirim' && c.kosong && can('so.edit')"
+                  class="btn-primary btn-sm"
+                  :to="{ name: 'sales-order-edit', params: { id: c.id } }"
+                >Isi Barang</RouterLink>
+
+                <RouterLink
+                  v-else-if="tampil.key === 'dikirim' && can('sj.manage')"
                   class="btn-primary btn-sm"
                   :to="{ name: 'sales-order-detail', params: { id: c.id }, query: { aksi: 'sj' } }"
                 >Buat Surat Jalan</RouterLink>

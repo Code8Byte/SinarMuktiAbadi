@@ -26,12 +26,12 @@ export function invoiceSummary(invoice) {
   }
 }
 
-// Langkah berikutnya satu nota: isi barang dulu sampai pas dengan nilai nota (sebelum PPN),
-// lalu bayar. Barang hanya diwajibkan bila fitur barang aktif.
+// Langkah berikutnya satu nota: isi barang dulu (nilai nota = jumlah barang), lalu bayar.
+// Barang hanya diwajibkan bila fitur barang aktif.
 export function tahapNota(inv, summary = invoiceSummary(inv)) {
   const itemTotal = itemsOf(inv.id).reduce((a, i) => a + Number(i.subtotal || 0), 0)
-  const barangKurang = features.inventoryItems ? Math.max(0, Number(inv.dpp || 0) - itemTotal) : 0
-  const next = barangKurang > 0 ? 'barang' : summary.outstanding > 0 ? 'bayar' : 'selesai'
+  const barangKurang = 0
+  const next = features.inventoryItems && !itemsOf(inv.id).length ? 'barang' : summary.outstanding > 0 ? 'bayar' : 'selesai'
   return { itemTotal, barangKurang, next }
 }
 
@@ -91,7 +91,11 @@ export function supplierKenaPpn(supplier) {
 export function savePurchaseInvoice(payload, id) {
   // PPN tidak dipilih per invoice: ikut penanda supplier-nya.
   const ppnEnabled = supplierKenaPpn(find('suppliers', payload.supplierId))
-  const totals = computeTotals(payload.dpp, ppnEnabled)
+  // Nilai nota = jumlah barang; nota baru mulai 0 (payload.dpp hanya untuk nota tanpa barang).
+  const items = id ? itemsOf(id) : []
+  const dpp = items.length ? items.reduce((a, i) => a + Number(i.subtotal || 0), 0)
+    : Number(payload.dpp ?? (id && find('purchaseInvoices', id)?.dpp) ?? 0)
+  const totals = computeTotals(dpp, ppnEnabled)
   // Ikut Excel customer: tempo diisi dalam hari, jatuh tempo dihitung. 0 hari = cash.
   const tempoDays = Math.max(0, Math.round(Number(payload.tempoDays || 0)))
   const data = {
@@ -113,9 +117,20 @@ export function saveItem(payload, id) {
   const qty = Number(payload.qty || 0)
   const unitPrice = Number(payload.unitPrice || 0)
   const data = { ...payload, qty, unitPrice, subtotal: qty * unitPrice }
-  if (id) return update('items', id, data)
-  const code = 'BRG-' + String(nextId('items')).padStart(3, '0')
-  return insert('items', { code, qtyOut: 0, ...data })
+  const prevInv = id ? find('items', id)?.purchaseInvoiceId : null
+  const saved = id ? update('items', id, data)
+    : insert('items', { code: 'BRG-' + String(nextId('items')).padStart(3, '0'), qtyOut: 0, ...data })
+  if (prevInv && prevInv !== saved.purchaseInvoiceId) syncNotaTotal(prevInv)
+  syncNotaTotal(saved.purchaseInvoiceId)
+  return saved
+}
+
+// Nilai nota selalu = jumlah subtotal barangnya (+PPN bila supplier PKP).
+export function syncNotaTotal(id) {
+  const inv = find('purchaseInvoices', id)
+  if (!inv) return
+  const dpp = itemsOf(id).reduce((a, i) => a + Number(i.subtotal || 0), 0)
+  update('purchaseInvoices', id, computeTotals(dpp, inv.ppnEnabled))
 }
 
 export function deleteItem(id) {
@@ -123,7 +138,15 @@ export function deleteItem(id) {
   if (!item) return { ok: false, message: 'Barang tidak ditemukan.' }
   const used = db.salesOrders.some((so) => so.lines.some((l) => l.itemId === Number(id)))
   if (used) return { ok: false, message: 'Barang sudah dipakai pada sales order.' }
+  const inv = find('purchaseInvoices', item.purchaseInvoiceId)
+  if (inv) {
+    const sisaDpp = itemsOf(inv.id).filter((i) => i.id !== item.id).reduce((a, i) => a + Number(i.subtotal || 0), 0)
+    if (sumPayments(paymentsOf(inv.id)) > computeTotals(sisaDpp, inv.ppnEnabled).total) {
+      return { ok: false, message: 'Barang tidak bisa dihapus: nota sudah dibayar melebihi sisa nilai.' }
+    }
+  }
   remove('items', id)
+  if (inv) syncNotaTotal(inv.id)
   return { ok: true }
 }
 

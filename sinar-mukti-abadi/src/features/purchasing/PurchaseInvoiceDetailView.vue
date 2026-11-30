@@ -32,8 +32,6 @@ const ket = computed(() => labelPembayaran(payments.value, invoice.value?.total 
 const tempo = computed(() => invoice.value?.tempoDays ?? tempoHari(invoice.value?.invoiceDate, invoice.value?.dueDate))
 const overdue = computed(() => summary.value?.outstanding > 0 && invoice.value.dueDate && invoice.value.dueDate < today())
 const itemTotal = computed(() => items.value.reduce((a, i) => a + Number(i.subtotal || 0), 0))
-// Barang dicatat sebelum PPN, jadi dibandingkan dengan DPP nota.
-const selisihBarang = computed(() => (invoice.value?.dpp || 0) - itemTotal.value)
 
 /* Barang: beberapa baris sekaligus, langsung di halaman ini */
 const blankRow = () => ({ name: '', unit: 'pcs', qty: 1, unitPrice: null })
@@ -43,12 +41,6 @@ const draftTotal = computed(() => rows.value.reduce((a, r) => a + Number(r.qty |
 function simpanBarang() {
   const valid = rows.value.filter((r) => r.name.trim() && Number(r.qty) > 0)
   if (!valid.length) return toast.error('Isi minimal satu barang: nama dan qty.')
-  // Total barang harus pas dengan nilai nota (DPP): kurang atau lebih ditolak.
-  const totalBaru = itemTotal.value + valid.reduce((a, r) => a + Number(r.qty) * Number(r.unitPrice || 0), 0)
-  const dpp = invoice.value.dpp || 0
-  if (totalBaru !== dpp) {
-    return toast.error(`Total barang ${rupiah(totalBaru)} ${totalBaru < dpp ? 'kurang' : 'lebih'} ${rupiah(Math.abs(dpp - totalBaru))} dari nilai nota ${rupiah(dpp)}. Samakan dulu baru bisa disimpan.`)
-  }
   valid.forEach((r) => saveItem({ ...r, unitPrice: Number(r.unitPrice || 0), purchaseInvoiceId: invoice.value.id }))
   toast.success(`${valid.length} barang disimpan.`)
   rows.value = [blankRow()]
@@ -83,7 +75,7 @@ const tahapan = computed(() => {
   const s = summary.value
   return [
     { label: 'Nota dicatat', keadaan: 'selesai', ket: tanggal(invoice.value.invoiceDate) },
-    ...(features.inventoryItems ? [{ label: 'Barang', keadaan: t.barangKurang > 0 ? (items.value.length ? 'jalan' : 'belum') : 'selesai', ket: t.barangKurang > 0 ? 'kurang ' + rupiah(t.barangKurang) : 'lengkap' }] : []),
+    ...(features.inventoryItems ? [{ label: 'Barang', keadaan: items.value.length ? 'selesai' : 'belum', ket: items.value.length ? rupiah(itemTotal.value) : 'belum ada' }] : []),
     { label: 'Dibayar', keadaan: s.outstanding <= 0 ? 'selesai' : s.paid > 0 ? 'jalan' : 'belum', ket: s.outstanding <= 0 ? 'lunas' : s.paid > 0 ? `DP ${rupiah(s.paid)}` : 'belum' },
   ]
 })
@@ -171,9 +163,7 @@ async function hapusPayment(p) {
       <div class="border-b border-slate-200 px-5 py-4">
         <h2 class="text-sm font-semibold text-slate-800">1 · Barang</h2>
         <p class="text-xs">
-          <span v-if="selisihBarang > 0" class="font-semibold text-accent-700">Kurang {{ rupiah(selisihBarang) }}</span>
-          <span v-else-if="selisihBarang < 0" class="font-semibold text-rust-700">Lebih {{ rupiah(-selisihBarang) }}</span>
-          <span v-else class="font-semibold text-olive-700">Pas</span>
+          <span class="font-semibold text-slate-700">Total barang {{ rupiah(itemTotal) }}</span>
         </p>
       </div>
       <div class="table-wrap">

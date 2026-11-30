@@ -111,12 +111,16 @@
   .nota-tbl th { font-weight: 700; text-align: center; }
   /* Sel di bawah tabel pada sample (Terbilang, kota-tanggal): tanpa garis kecuali garis atas. */
   .nota-tbl td.nota-lepas { border-left: 0; border-bottom: 0; }
+  .nota-tbl td.nota-kota { border-top: 0; }
+  .nota-tbl th.text-right { text-align: right; }
 
   .reel-count { @apply inline-flex min-w-[1.5rem] justify-center rounded-full px-1.5 py-px text-xs font-bold; }
 }
 
 /* Lebar kertas continuous form dot matrix (lihat shared/utils/cetak.js); layar = kertas. */
 .print-area { width: 24.1cm; max-width: 100%; padding: 4mm 8mm 6mm; color: #000; }
+.print-area.sj-print { padding: 6mm 22mm 6mm; }
+.print-area.inv-print { padding: 0 4mm 4mm; }
 
 @media print {
   body { background: #fff; }

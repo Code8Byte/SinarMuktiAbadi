@@ -66,7 +66,6 @@ export function saveSalesOrder(payload, id) {
     unitCost: Number(l.unitCost || 0),
     qtyDelivered: Number(l.qtyDelivered || 0),
   }))
-  if (!lines.length) return { ok: false, message: 'Minimal satu baris barang.' }
   const salahTerms = validasiTerms(payload, lines)
   if (salahTerms) return { ok: false, message: salahTerms }
   const noDescription = lines.findIndex((l) => !l.description)
@@ -108,7 +107,7 @@ export function salesInvoicesOfSo(soId) {
 
 // Ringkasan penagihan satu SO: dipakai untuk status close dan tampilan detail.
 export function soBilling(so) {
-  const terkirim = (so.lines || []).every((l) => lineRemaining(l) <= 0)
+  const terkirim = (so.lines || []).length > 0 && so.lines.every((l) => lineRemaining(l) <= 0)
   const invoices = salesInvoicesOfSo(so.id)
   const tertagih = terkirim && invoices.length > 0 && !uninvoicedDeliveryNotes(so.id).length
   const sisa = invoices.reduce((a, inv) => a + salesInvoiceSummary(inv).outstanding, 0)
@@ -201,6 +200,7 @@ export function soPakaiJadwal(so) {
 // DP/cicilan: tagihan terbit dulu (DP biasanya dibayar sebelum barang dikirim).
 export function soLangkah(so) {
   if (so.status === 'cancel') return 'batal'
+  if (!(so.lines || []).length) return 'barang'
   const b = soBilling(so)
   if (soPakaiJadwal(so) && !b.invoiceCount) return 'jadwal'
   if (!b.terkirim) return 'kirim'
@@ -218,7 +218,7 @@ function validasiTerms(payload, lines) {
   const kali = Number(payload.cicilanCount || 0)
   if (hari <= 0) return 'Isi jatuh tempo berapa hari.'
   if (kali < 1) return 'Isi berapa kali cicilan (minimal 1).'
-  if (kind === 'dp') {
+  if (kind === 'dp' && lines.length) {
     const nilai = lines.reduce((a, l) => a + l.qty * l.unitPrice, 0)
     const dp = Number(payload.dpAmount || 0)
     if (dp <= 0) return 'Isi nominal DP.'
@@ -242,6 +242,7 @@ export function terbitkanJadwalTagihan(soId, { invoiceDate }) {
   if (!soPakaiJadwal(so)) {
     return { ok: false, message: 'Kesepakatan SO ini tidak memakai jadwal; invoice dibuat dari surat jalan.' }
   }
+  if (!(so.lines || []).length) return { ok: false, message: 'Isi barang SO dulu.' }
   if (salesInvoicesOfSo(so.id).length) {
     return { ok: false, message: 'Jadwal tagihan SO ini sudah pernah diterbitkan.' }
   }
@@ -310,6 +311,7 @@ export function createDeliveryNote(payload) {
     salesOrderId: so.id,
     batchNo,
     deliveredAt: payload.deliveredAt,
+    penerima: payload.penerima || '',
     note: payload.note || '',
     lines: lines.map((l) => ({ salesOrderLineId: Number(l.salesOrderLineId), qty: Number(l.qty) })),
   })

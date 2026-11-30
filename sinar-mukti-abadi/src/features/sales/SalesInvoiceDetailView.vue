@@ -94,7 +94,7 @@ onMounted(() => {
       </PageHeader>
     </div>
 
-    <div class="print-area mx-auto rounded-lg border border-slate-200 bg-white shadow-sm">
+    <div class="print-area inv-print mx-auto rounded-lg border border-slate-200 bg-white shadow-sm">
       <!-- Tata letak mengikuti SAMPLE NOTA.xls sel per sel. -->
       <div class="flex items-start justify-between">
         <img v-if="company.logo" :src="company.logo" :alt="company.title" class="h-12 w-auto" />
@@ -126,18 +126,19 @@ onMounted(() => {
             <td class="text-right">{{ angka(l.qty * l.unitPrice) }}</td>
           </tr>
           <tr>
-            <td colspan="3" :rowspan="invoice.ppnEnabled ? 2 : 1" class="nota-lepas align-top">Terbilang : {{ terbilang(invoice.total) }}</td>
+            <td colspan="3" :rowspan="invoice.ppnEnabled ? 2 : 1" class="nota-lepas align-top">Terbilang : <b class="italic">{{ terbilang(invoice.total) }}</b></td>
             <th class="text-right">Subtotal</th><th class="text-right">{{ angka(invoice.dpp) }}</th>
           </tr>
           <tr v-if="invoice.ppnEnabled"><th class="text-right">PPN</th><th class="text-right">{{ angka(invoice.ppn) }}</th></tr>
           <tr>
-            <td colspan="3" class="nota-lepas">{{ company.city }}, {{ tanggalPanjang(invoice.invoiceDate) }}</td>
+            <td colspan="3" class="nota-lepas nota-kota">{{ company.city }}, {{ tanggalPanjang(invoice.invoiceDate) }}</td>
             <th class="text-right">Grand Total</th><th class="text-right">{{ angka(invoice.total) }}</th>
           </tr>
         </tbody>
       </table>
 
-      <p class="mt-14">{{ company.signer }}</p>
+      <p class="ml-auto mt-1 w-[40%]">No Faktur Pajak :</p>
+      <p class="mt-12">{{ company.signer }}</p>
       <p v-if="company.bank" class="mt-1">Bank : {{ company.bank.name }} A/C : {{ company.bank.accountNo }} A/N : {{ company.bank.accountName }}</p>
       <p v-if="invoice.note" class="no-print mt-2">Catatan: {{ invoice.note }}</p>
     </div>

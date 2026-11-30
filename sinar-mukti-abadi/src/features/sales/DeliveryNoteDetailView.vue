@@ -41,7 +41,7 @@ const lines = computed(() =>
       </PageHeader>
     </div>
 
-    <div class="print-area mx-auto rounded-lg border border-slate-200 bg-white shadow-sm">
+    <div class="print-area sj-print mx-auto rounded-lg border border-slate-200 bg-white shadow-sm">
       <PrintHeader doc-title="Surat Jalan" />
 
       <div class="mt-5 flex justify-between gap-6 text-sm">
@@ -53,7 +53,7 @@ const lines = computed(() =>
         </dl>
         <div class="shrink-0">
           <p>Tanggal : {{ tanggalPanjang(sj.deliveredAt) }}</p>
-          <p v-if="customer?.pic">Up. {{ customer.pic }}</p>
+          <p v-if="sj.penerima || customer?.pic">Up. {{ sj.penerima || customer.pic }}</p>
         </div>
       </div>
 
@@ -81,7 +81,7 @@ const lines = computed(() =>
       <div class="mt-4 grid grid-cols-2 text-center text-sm">
         <div>
           <p>Hormat Kami</p>
-          <p class="mt-16 font-bold">{{ company.signer || '(.....................)' }}</p>
+          <p class="mt-14 font-bold">{{ company.signer || '(.....................)' }}</p>
         </div>
         <div>
           <p>Penerima</p>

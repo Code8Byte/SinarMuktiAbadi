@@ -45,10 +45,6 @@ onMounted(() => {
       note: so.note || '',
       lines: so.lines.map((l) => ({ ...l })),
     }
-  } else if (features.inventoryItems && db.items.length) {
-    form.value.lines = [{ itemId: db.items[0].id, description: db.items[0].name, unit: db.items[0].unit, qty: 1, unitPrice: db.items[0].unitPrice, qtyDelivered: 0 }]
-  } else if (!features.inventoryItems) {
-    form.value.lines = [{ itemId: null, description: '', unit: 'unit', qty: 1, unitPrice: 0, unitCost: 0, qtyDelivered: 0 }]
   }
 })
 

@@ -40,6 +40,7 @@ function kartuSo(so) {
     sisaQty: (so.lines || []).reduce((acc, l) => acc + lineRemaining(l), 0),
     sjSiap: uninvoicedDeliveryNotes(so.id).length,
     percent: soProgress(so).percent,
+    kosong: !(so.lines || []).length,
   }
 }
 
@@ -79,7 +80,7 @@ export function worklist() {
 
   return {
     dikirim: soAktif
-      .filter((so) => so.status === 'open' && (so.lines || []).some((l) => lineRemaining(l) > 0))
+      .filter((so) => so.status === 'open' && (!(so.lines || []).length || so.lines.some((l) => lineRemaining(l) > 0)))
       .sort((a, b) => urutTanggal(a.orderDate, b.orderDate))
       .map(kartuSo),
 
