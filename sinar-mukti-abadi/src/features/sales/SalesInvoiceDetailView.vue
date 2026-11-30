@@ -98,12 +98,12 @@ onMounted(() => {
       <!-- Tata letak mengikuti SAMPLE NOTA.xls sel per sel. -->
       <div class="flex items-start justify-between">
         <img v-if="company.logo" :src="company.logo" :alt="company.title" class="h-12 w-auto" />
-        <p class="text-base font-bold">INVOICE</p>
+        <p class="mr-10 text-base font-bold">INVOICE</p>
       </div>
       <p class="mt-1">{{ company.address }}</p>
 
       <!-- Label | ":" | isi. Isi panjang (alamat) membungkus rata di bawah isinya sampai tepi kanan. -->
-      <div class="mt-1 grid grid-cols-[4.5rem_auto_1fr] gap-x-1">
+      <div class="grid grid-cols-[4.5rem_auto_1fr] gap-x-1">
         <span>No Nota</span><span>:</span>
         <span class="flex justify-between gap-4"><span>{{ invoice.invoiceNo }}</span><span v-if="company.npwp && company.npwp !== '-'" class="w-[42%]">NPWP : {{ company.npwp }}</span></span>
         <span>Kepada</span><span>:</span>
@@ -137,7 +137,7 @@ onMounted(() => {
         </tbody>
       </table>
 
-      <p class="ml-auto mt-1 w-[40%]">No Faktur Pajak :</p>
+      <p class="ml-auto mt-1 w-64">No Faktur Pajak :</p>
       <p class="mt-12">{{ company.signer }}</p>
       <p v-if="company.bank" class="mt-1">Bank : {{ company.bank.name }} A/C : {{ company.bank.accountNo }} A/N : {{ company.bank.accountName }}</p>
       <p v-if="invoice.note" class="no-print mt-2">Catatan: {{ invoice.note }}</p>
