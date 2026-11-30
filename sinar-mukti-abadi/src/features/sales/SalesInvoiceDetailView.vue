@@ -126,11 +126,11 @@ onMounted(() => {
             <td class="text-right">{{ angka(l.qty * l.unitPrice) }}</td>
           </tr>
           <tr>
-            <td colspan="3" class="nota-lepas align-top">Terbilang : <b class="italic">{{ terbilang(invoice.total) }}</b></td>
+            <td colspan="3" class="nota-lepas align-top !pb-0">Terbilang : <b class="italic">{{ terbilang(invoice.total) }}</b></td>
             <th class="text-right">Subtotal</th><th class="text-right">{{ angka(invoice.dpp) }}</th>
           </tr>
           <tr>
-            <td colspan="3" :rowspan="invoice.ppnEnabled ? 2 : 1" class="nota-lepas nota-kota align-top">{{ company.city }}, {{ tanggalPanjang(invoice.invoiceDate) }}</td>
+            <td colspan="3" :rowspan="invoice.ppnEnabled ? 2 : 1" class="nota-lepas nota-kota align-top !pt-0">{{ company.city }}, {{ tanggalPanjang(invoice.invoiceDate) }}</td>
             <template v-if="invoice.ppnEnabled"><th class="text-right">PPN</th><th class="text-right">{{ angka(invoice.ppn) }}</th></template>
             <template v-else><th class="text-right">Grand Total</th><th class="text-right">{{ angka(invoice.total) }}</th></template>
           </tr>
