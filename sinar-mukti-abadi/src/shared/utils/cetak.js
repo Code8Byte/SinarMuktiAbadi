@@ -16,9 +16,9 @@ export function cetak() {
     style.id = 'ukuran-kertas'
     document.head.appendChild(style)
   }
-  // SJ & invoice: satu lembar continuous form penuh (24,1 x 28 cm), tidak dipotong 14 cm.
-  const penuh = area?.matches('.sj-print, .inv-print')
-  const ukuran = `${LEBAR_CM}cm ${penuh ? 28 : tinggi}cm`
+  // SJ & invoice: Letter 8,5 x 11 in = ukuran kertas di driver Epson LQ-310, jadi Fit/Actual size sama persis.
+  const letter = area?.matches('.sj-print, .inv-print')
+  const ukuran = letter ? '8.5in 11in' : `${LEBAR_CM}cm ${tinggi}cm`
   style.textContent = `@page { size: ${ukuran}; margin: 0; }`
   window.print()
 }
