@@ -29,10 +29,9 @@ export function invoiceSummary(invoice) {
 // Langkah berikutnya satu nota: isi barang dulu (nilai nota = jumlah barang), lalu bayar.
 // Barang hanya diwajibkan bila fitur barang aktif.
 export function tahapNota(inv, summary = invoiceSummary(inv)) {
-  const itemTotal = itemsOf(inv.id).reduce((a, i) => a + Number(i.subtotal || 0), 0)
-  const barangKurang = 0
+  const itemTotal = jumlahBarang(inv.id)
   const next = features.inventoryItems && !itemsOf(inv.id).length ? 'barang' : summary.outstanding > 0 ? 'bayar' : 'selesai'
-  return { itemTotal, barangKurang, next }
+  return { itemTotal, next }
 }
 
 export function purchaseInvoiceRows() {
@@ -93,7 +92,7 @@ export function savePurchaseInvoice(payload, id) {
   const ppnEnabled = supplierKenaPpn(find('suppliers', payload.supplierId))
   // Nilai nota = jumlah barang; nota baru mulai 0 (payload.dpp hanya untuk nota tanpa barang).
   const items = id ? itemsOf(id) : []
-  const dpp = items.length ? items.reduce((a, i) => a + Number(i.subtotal || 0), 0)
+  const dpp = items.length ? jumlahBarang(id)
     : Number(payload.dpp ?? (id && find('purchaseInvoices', id)?.dpp) ?? 0)
   const totals = computeTotals(dpp, ppnEnabled)
   // Ikut Excel customer: tempo diisi dalam hari, jatuh tempo dihitung. 0 hari = cash.
@@ -125,11 +124,29 @@ export function saveItem(payload, id) {
   return saved
 }
 
+// Simpan beberapa barang baru ke satu nota sekaligus. Ditolak bila nilai nota sesudahnya
+// lebih kecil dari yang sudah dibayar (nota lama yang nilainya dulu diketik manual).
+export function saveItems(invId, rows) {
+  const inv = find('purchaseInvoices', invId)
+  if (!inv) return { ok: false, message: 'Nota tidak ditemukan.' }
+  const dpp = jumlahBarang(invId) + rows.reduce((a, r) => a + Number(r.qty || 0) * Number(r.unitPrice || 0), 0)
+  const dibayar = sumPayments(paymentsOf(invId))
+  if (dibayar > computeTotals(dpp, inv.ppnEnabled).total) {
+    return { ok: false, message: `Nota sudah dibayar ${dibayar.toLocaleString('id-ID')}: isi semua barangnya sekaligus sampai nilainya tidak kurang dari itu.` }
+  }
+  rows.forEach((r) => saveItem({ ...r, purchaseInvoiceId: invId }))
+  return { ok: true }
+}
+
+function jumlahBarang(invId) {
+  return itemsOf(invId).reduce((a, i) => a + Number(i.subtotal || 0), 0)
+}
+
 // Nilai nota selalu = jumlah subtotal barangnya (+PPN bila supplier PKP).
 export function syncNotaTotal(id) {
   const inv = find('purchaseInvoices', id)
   if (!inv) return
-  const dpp = itemsOf(id).reduce((a, i) => a + Number(i.subtotal || 0), 0)
+  const dpp = jumlahBarang(id)
   update('purchaseInvoices', id, computeTotals(dpp, inv.ppnEnabled))
 }
 
@@ -140,7 +157,7 @@ export function deleteItem(id) {
   if (used) return { ok: false, message: 'Barang sudah dipakai pada sales order.' }
   const inv = find('purchaseInvoices', item.purchaseInvoiceId)
   if (inv) {
-    const sisaDpp = itemsOf(inv.id).filter((i) => i.id !== item.id).reduce((a, i) => a + Number(i.subtotal || 0), 0)
+    const sisaDpp = jumlahBarang(inv.id) - Number(item.subtotal || 0)
     if (sumPayments(paymentsOf(inv.id)) > computeTotals(sisaDpp, inv.ppnEnabled).total) {
       return { ok: false, message: 'Barang tidak bisa dihapus: nota sudah dibayar melebihi sisa nilai.' }
     }

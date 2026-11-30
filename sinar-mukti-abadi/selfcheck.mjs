@@ -510,6 +510,13 @@ ok(piB.dpp === 250000 && piB.ppn === 27500 && piB.total === 277500, `nilai nota 
 P.recordPurchasePayment({ purchaseInvoiceId: piB.id, paidAt: '2026-01-05', amount: 250000, cashAccountId: db.cashAccounts[0].id })
 const hapusB = P.deleteItem(itB.id)
 ok(!hapusB.ok && /dibayar melebihi/.test(hapusB.message) && piB.total === 277500, 'hapus barang ditolak bila bayar melebihi sisa nilai')
+// Nota lama bernilai manual & sudah dibayar: isi barang yang lebih kecil ditolak, yang cukup diterima.
+const piL = P.savePurchaseInvoice({ supplierId: supPpn.id, invoiceNo: 'NL-1', invoiceDate: '2026-01-06', tempoDays: 0, dpp: 1000000 })
+P.recordPurchasePayment({ purchaseInvoiceId: piL.id, paidAt: '2026-01-06', amount: 1110000, cashAccountId: db.cashAccounts[0].id })
+const kecil = P.saveItems(piL.id, [{ name: 'X', unit: 'pcs', qty: 1, unitPrice: 100000 }])
+ok(!kecil.ok && piL.total === 1110000, 'isi barang ditolak bila nilai nota jadi di bawah yang sudah dibayar')
+const pas = P.saveItems(piL.id, [{ name: 'X', unit: 'pcs', qty: 1, unitPrice: 400000 }, { name: 'Y', unit: 'pcs', qty: 2, unitPrice: 300000 }])
+ok(pas.ok && piL.total === 1110000, 'isi semua barang sekaligus diterima')
 // Langkah berikutnya SO (tombol utama di daftar SO)
 const soL = buatSo('2026-09-01', 'Langkah', 2, 50000)
 ok(S.soLangkah(soL) === 'kirim', 'SO baru: langkah kirim')

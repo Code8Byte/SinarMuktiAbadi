@@ -125,6 +125,10 @@ function upsertRow(string $coll, array $row): void {
     $sql = "INSERT INTO `$table` (`" . implode('`,`', $names) . '`) VALUES (' . implode(',', array_fill(0, count($names), '?')) . ')'
         . ' ON DUPLICATE KEY UPDATE ' . implode(',', array_map(fn($n) => "`$n`=VALUES(`$n`)", array_diff($names, ['id'])));
     $pdo->prepare($sql)->execute(array_values($vals));
+    // Reset sandi oleh admin = keluarkan semua sesi user itu (kecuali sesi admin yang sedang dipakai).
+    if ($coll === 'users' && isset($vals['password_hash'])) {
+        $pdo->prepare('DELETE FROM login_sessions WHERE user_id = ? AND id <> ?')->execute([(int) $row['id'], (string) ($_SESSION['sid'] ?? '')]);
+    }
 
     if (isset(CHILD[$coll])) {
         [$field, $ctable, $fk, $ccols, $order] = CHILD[$coll];

@@ -8,7 +8,7 @@ import AppModal from '@/shared/components/AppModal.vue'
 import { db, find } from '@/services/db'
 import {
   itemsOf, paymentsOf, invoiceSummary, supplierOf,
-  recordPurchasePayment, deletePurchasePayment, saveItem, deleteItem, itemStock, tahapNota,
+  recordPurchasePayment, deletePurchasePayment, saveItems, deleteItem, itemStock, tahapNota,
 } from '@/services/purchasing'
 import { toneClass } from '@/shared/utils/tone'
 import { labelPembayaran, cashAccountLabel, tempoHari } from '@/services/rekap'
@@ -41,7 +41,8 @@ const draftTotal = computed(() => rows.value.reduce((a, r) => a + Number(r.qty |
 function simpanBarang() {
   const valid = rows.value.filter((r) => r.name.trim() && Number(r.qty) > 0)
   if (!valid.length) return toast.error('Isi minimal satu barang: nama dan qty.')
-  valid.forEach((r) => saveItem({ ...r, unitPrice: Number(r.unitPrice || 0), purchaseInvoiceId: invoice.value.id }))
+  const res = saveItems(invoice.value.id, valid.map((r) => ({ ...r, unitPrice: Number(r.unitPrice || 0) })))
+  if (!res.ok) return toast.error(res.message)
   toast.success(`${valid.length} barang disimpan.`)
   rows.value = [blankRow()]
 }
