@@ -517,6 +517,13 @@ const kecil = P.saveItems(piL.id, [{ name: 'X', unit: 'pcs', qty: 1, unitPrice: 
 ok(!kecil.ok && piL.total === 1110000, 'isi barang ditolak bila nilai nota jadi di bawah yang sudah dibayar')
 const pas = P.saveItems(piL.id, [{ name: 'X', unit: 'pcs', qty: 1, unitPrice: 400000 }, { name: 'Y', unit: 'pcs', qty: 2, unitPrice: 300000 }])
 ok(pas.ok && piL.total === 1110000, 'isi semua barang sekaligus diterima')
+// Ubah harga/qty barang tersimpan
+const [itX, itY] = P.itemsOf(piL.id)
+ok(P.updateItem(itX.id, { qty: 1, unitPrice: 500000 }).ok && itX.subtotal === 500000 && piL.total === 1221000, `naikkan harga: nilai nota ikut (${piL.total})`)
+ok(!P.updateItem(itX.id, { qty: 1, unitPrice: 100 }).ok && piL.total === 1221000, 'harga terlalu kecil (nota < dibayar) ditolak')
+itY.qtyOut = 2
+ok(!P.updateItem(itY.id, { qty: 1, unitPrice: 300000 }).ok && itY.qty === 2, 'qty di bawah yang sudah keluar ditolak')
+itY.qtyOut = 0
 // Langkah berikutnya SO (tombol utama di daftar SO)
 const soL = buatSo('2026-09-01', 'Langkah', 2, 50000)
 ok(S.soLangkah(soL) === 'kirim', 'SO baru: langkah kirim')
@@ -529,6 +536,18 @@ ok(S.soLangkah(soL) === 'bayar', 'sudah faktur, belum dibayar: langkah terima ba
 S.recordReceivablePayment({ salesInvoiceId: invL.id, paidAt: '2026-09-04', amount: S.salesInvoiceSummary(invL).outstanding, method: 'cash' })
 ok(S.soLangkah(soL) === 'selesai', 'lunas + faktur: selesai')
 ok(S.soLangkah(soCancel) === 'batal', 'SO batal: tidak ada langkah')
+
+// Hapus nota per baris: SJ kembali belum diinvoice, akhiran nomor tidak kembar, surat tagihan ditandai batal
+const soHapus = buatSo('2026-02-01', 'Mata Bor Hapus', 2, 50000)
+const sjH1 = kirim(soHapus, '2026-02-01', 1), sjH2 = kirim(soHapus, '2026-02-02', 1)
+const invHA = tagih(soHapus, '2026-02-01', 'cash', '', sjH1), invHB = tagih(soHapus, '2026-02-02', 'cash', '', sjH2)
+ok(invHB.invoiceNo.split('/')[0].endsWith('B'), 'nota kedua berakhiran B: ' + invHB.invoiceNo)
+ok(S.deleteSalesInvoice(invHA.id).ok && S.uninvoicedDeliveryNotes(soHapus.id).length === 1, 'hapus nota pertama: 1 SJ kembali belum diinvoice')
+const invHC = tagih(soHapus, '2026-02-03', 'cash', '', sjH1)
+ok(invHC.invoiceNo.split('/')[0] !== invHB.invoiceNo.split('/')[0], 'nota baru tidak memakai ulang akhiran B: ' + invHC.invoiceNo)
+const suratH = S.createBillingLetter({ customerId: cust.id, issuedAt: '2026-02-04', invoiceIds: [invHB.id] }).row
+ok(S.deleteSalesInvoice(invHB.id).ok && suratH.invoices[0].dibatalkan === true, 'hapus nota bersurat tagihan: baris surat ditandai batal')
+ok(/pembayaran/.test(S.deleteSalesInvoice(invLunas.id).message || ''), 'nota yang sudah dibayar tidak bisa dihapus')
 
 const { terbilang } = await import('./src/shared/utils/format.js')
 ok(terbilang(1398600) === 'Satu Juta Tiga Ratus Sembilan Puluh Delapan Ribu Enam Ratus Rupiah', 'terbilang sesuai sample nota')

@@ -15,6 +15,7 @@ import {
   createDeliveryNote, deleteDeliveryNote, deliveryNoteValue, cancelSalesOrder,
   soBilling, salesInvoicesOfSo, uninvoicedDeliveryNotes, salesInvoiceSummary, setSoFaktur,
   soTerms, soPakaiJadwal, terbitkanJadwalTagihan, soPaymentStatus, rincianBukaKembali, bukaKembaliSo, soLangkah,
+  deleteSalesInvoice, billingLettersOfInvoice,
 } from '@/services/sales'
 import { tahapLabel } from '@/services/numbering'
 import { rupiah, tanggal, today } from '@/shared/utils/format'
@@ -72,6 +73,14 @@ function submitSj() {
   if (!res.ok) return toast.error(res.message)
   toast.success(`Surat jalan ${res.row.sjNo} dibuat.`)
   sjOpen.value = false
+}
+
+async function hapusInvoice(inv) {
+  const surat = billingLettersOfInvoice(inv.id).map((l) => l.letterNo).join(', ')
+  const teks = `Hapus nota ${inv.invoiceNo}? Surat jalannya kembali belum diinvoice.` + (surat ? ` Surat tagihan ${surat} ditandai batal untuk nota ini.` : '')
+  if (!(await konfirmasi(teks))) return
+  const res = deleteSalesInvoice(inv.id)
+  res.ok ? toast.success('Nota dihapus.') : toast.error(res.message)
 }
 
 async function hapusSj(sj) {
@@ -318,6 +327,7 @@ const adaAksiJadwal = computed(() => can('invoice.create') && pakaiJadwal.value 
                   <RouterLink class="btn-secondary btn-sm" :to="{ name: 'sales-invoice-detail', params: { id: inv.id }, query: { cetak: 1 } }">Cetak</RouterLink>
                   <button v-if="can('billing.manage') && salesInvoiceSummary(inv).outstanding > 0" class="btn-ghost btn-sm" @click="suratTagihan(inv)">Surat Tagihan</button>
                   <button v-if="can('invoice.edit')" class="btn-ghost btn-sm" @click="ubahInvoice(inv)">Ubah</button>
+                  <button v-if="can('invoice.edit')" class="btn-ghost btn-sm text-rose-600 hover:bg-rose-50" @click="hapusInvoice(inv)">Hapus</button>
                 </div>
               </td>
             </tr>

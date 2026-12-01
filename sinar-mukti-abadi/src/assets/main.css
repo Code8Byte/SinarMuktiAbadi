@@ -111,7 +111,6 @@
   .nota-tbl th { font-weight: 700; text-align: center; }
   /* Sel di bawah tabel pada sample (Terbilang, kota-tanggal): tanpa garis kecuali garis atas. */
   .nota-tbl td.nota-lepas { border-left: 0; border-bottom: 0; }
-  .nota-tbl td.nota-kota { border-top: 0; }
   .nota-tbl th.text-right { text-align: right; }
 
   .reel-count { @apply inline-flex min-w-[1.5rem] justify-center rounded-full px-1.5 py-px text-xs font-bold; }

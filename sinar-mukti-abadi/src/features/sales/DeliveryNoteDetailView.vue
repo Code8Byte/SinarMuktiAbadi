@@ -79,11 +79,11 @@ const lines = computed(() =>
       <div class="mt-4 grid grid-cols-2 text-center text-sm">
         <div>
           <p>Hormat Kami</p>
-          <p class="mt-14 font-bold">{{ company.signer || '(.....................)' }}</p>
+          <p class="mt-[4.75rem] font-bold">{{ company.signer || '(.....................)' }}</p>
         </div>
         <div>
           <p>Penerima</p>
-          <div class="mx-auto mt-[5.2rem] w-40 border-t border-slate-500" />
+          <div class="mx-auto mt-[6.45rem] w-40 border-t border-slate-500" />
         </div>
       </div>
     </div>

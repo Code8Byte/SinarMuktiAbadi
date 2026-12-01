@@ -130,12 +130,33 @@ export function saveItems(invId, rows) {
   const inv = find('purchaseInvoices', invId)
   if (!inv) return { ok: false, message: 'Nota tidak ditemukan.' }
   const dpp = jumlahBarang(invId) + rows.reduce((a, r) => a + Number(r.qty || 0) * Number(r.unitPrice || 0), 0)
-  const dibayar = sumPayments(paymentsOf(invId))
-  if (dibayar > computeTotals(dpp, inv.ppnEnabled).total) {
+  if (melebihiBayar(inv, dpp)) {
+    const dibayar = sumPayments(paymentsOf(invId))
     return { ok: false, message: `Nota sudah dibayar ${dibayar.toLocaleString('id-ID')}: isi semua barangnya sekaligus sampai nilainya tidak kurang dari itu.` }
   }
   rows.forEach((r) => saveItem({ ...r, purchaseInvoiceId: invId }))
   return { ok: true }
+}
+
+// Ubah qty/harga barang yang sudah tersimpan.
+export function updateItem(id, { qty, unitPrice }) {
+  const item = find('items', id)
+  if (!item) return { ok: false, message: 'Barang tidak ditemukan.' }
+  if (unitPrice === '' || unitPrice == null) return { ok: false, message: 'Isi harga satuan (boleh 0).' }
+  qty = Number(qty); unitPrice = Number(unitPrice)
+  if (!(qty > 0)) return { ok: false, message: 'Qty harus lebih dari nol.' }
+  if (!(unitPrice >= 0)) return { ok: false, message: 'Harga tidak boleh negatif.' }
+  if (qty < Number(item.qtyOut || 0)) return { ok: false, message: `Qty tidak boleh kurang dari yang sudah keluar (${item.qtyOut}).` }
+  const inv = find('purchaseInvoices', item.purchaseInvoiceId)
+  if (inv && melebihiBayar(inv, jumlahBarang(inv.id) - Number(item.subtotal || 0) + qty * unitPrice)) {
+    return { ok: false, message: 'Tidak bisa disimpan: nilai nota jadi lebih kecil dari yang sudah dibayar.' }
+  }
+  saveItem({ qty, unitPrice }, id)
+  return { ok: true }
+}
+
+function melebihiBayar(inv, dpp) {
+  return sumPayments(paymentsOf(inv.id)) > computeTotals(dpp, inv.ppnEnabled).total
 }
 
 function jumlahBarang(invId) {
@@ -158,7 +179,7 @@ export function deleteItem(id) {
   const inv = find('purchaseInvoices', item.purchaseInvoiceId)
   if (inv) {
     const sisaDpp = jumlahBarang(inv.id) - Number(item.subtotal || 0)
-    if (sumPayments(paymentsOf(inv.id)) > computeTotals(sisaDpp, inv.ppnEnabled).total) {
+    if (melebihiBayar(inv, sisaDpp)) {
       return { ok: false, message: 'Barang tidak bisa dihapus: nota sudah dibayar melebihi sisa nilai.' }
     }
   }

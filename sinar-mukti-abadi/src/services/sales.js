@@ -400,16 +400,27 @@ export function saveSalesInvoice(payload, id) {
     return { ok: true, row }
   }
   const so = find('salesOrders', payload.salesOrderId)
-  const earlier = db.salesInvoices.filter((inv) => inv.salesOrderId === so?.id).length
-  const invoiceNo = docNumber(soSeqOf(so), 'NS', payload.invoiceDate, earlier ? tahapLabel(earlier + 1) : '')
+  // Akhiran pertama yang belum dipakai (bukan jumlah invoice): nota yang dihapus tidak bikin nomor kembar.
+  const dipakai = new Set(db.salesInvoices.filter((inv) => inv.salesOrderId === so?.id).map((inv) => String(inv.invoiceNo).split('/')[0]))
+  let n = 1
+  const awalan = (k) => docNumber(soSeqOf(so), 'NS', payload.invoiceDate, k > 1 ? tahapLabel(k) : '').split('/')[0]
+  while (dipakai.has(awalan(n))) n++
+  const invoiceNo = docNumber(soSeqOf(so), 'NS', payload.invoiceDate, n > 1 ? tahapLabel(n) : '')
   const row = insert('salesInvoices', { invoiceNo, ...data })
   if (so) syncSoStatus(so.id)
   return { ok: true, row }
 }
 
 export function deleteSalesInvoice(id) {
-  if (receivablePaymentsOf(id).length) return { ok: false, message: 'Invoice sudah memiliki pembayaran.' }
-  const soId = find('salesInvoices', id)?.salesOrderId
+  const inv = find('salesInvoices', id)
+  if (!inv) return { ok: false, message: 'Invoice tidak ditemukan.' }
+  if (receivablePaymentsOf(id).length) return { ok: false, message: 'Invoice sudah memiliki pembayaran. Hapus pembayaran dulu.' }
+  const soId = inv.salesOrderId
+  billingLettersOfInvoice(inv.id).forEach((l) =>
+    (l.invoices || []).forEach((r) => {
+      if (!r.dibatalkan && r.salesInvoiceId === inv.id) r.dibatalkan = true
+    }),
+  )
   remove('salesInvoices', id)
   if (soId) syncSoStatus(soId)
   return { ok: true }

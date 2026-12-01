@@ -105,7 +105,7 @@ onMounted(() => {
       <!-- Label | ":" | isi. Isi panjang (alamat) membungkus rata di bawah isinya sampai tepi kanan. -->
       <div class="grid grid-cols-[4.5rem_auto_1fr] gap-x-1">
         <span>No Nota</span><span>:</span>
-        <span class="flex justify-between gap-4"><span>{{ invoice.invoiceNo }}</span><span v-if="company.npwp && company.npwp !== '-'" class="w-[42%]">NPWP : {{ company.npwp }}</span></span>
+        <span class="flex justify-between gap-4"><span>{{ invoice.invoiceNo }}</span><span v-if="customer?.npwp && customer.npwp !== '-'" class="w-[42%]">NPWP : {{ customer.npwp }}</span></span>
         <span>Kepada</span><span>:</span>
         <span class="flex justify-between gap-4"><span>{{ customer?.name }}</span><span v-if="customer?.pic" class="w-[42%]">Up. {{ customer.pic }}</span></span>
         <span>Alamat</span><span>:</span><span>{{ customer?.address || '-' }}</span>
@@ -126,22 +126,23 @@ onMounted(() => {
             <td class="text-right">{{ angka(l.qty * l.unitPrice) }}</td>
           </tr>
           <tr>
-            <td colspan="3" class="nota-lepas align-top !pb-0">Terbilang : <b class="italic">{{ terbilang(invoice.total) }}</b></td>
+            <td colspan="3" :rowspan="invoice.ppnEnabled ? 3 : 2" class="nota-lepas align-top">
+              <div>Terbilang : <b class="italic">{{ terbilang(invoice.total) }}</b></div>
+              <div>{{ company.city }}, {{ tanggalPanjang(invoice.invoiceDate) }}</div>
+            </td>
             <th class="text-right">Subtotal</th><th class="text-right">{{ angka(invoice.dpp) }}</th>
           </tr>
-          <tr>
-            <td colspan="3" :rowspan="invoice.ppnEnabled ? 2 : 1" class="nota-lepas nota-kota align-top !pt-0">{{ company.city }}, {{ tanggalPanjang(invoice.invoiceDate) }}</td>
-            <template v-if="invoice.ppnEnabled"><th class="text-right">PPN</th><th class="text-right">{{ angka(invoice.ppn) }}</th></template>
-            <template v-else><th class="text-right">Grand Total</th><th class="text-right">{{ angka(invoice.total) }}</th></template>
-          </tr>
           <tr v-if="invoice.ppnEnabled">
+            <th class="text-right">PPN</th><th class="text-right">{{ angka(invoice.ppn) }}</th>
+          </tr>
+          <tr>
             <th class="text-right">Grand Total</th><th class="text-right">{{ angka(invoice.total) }}</th>
           </tr>
         </tbody>
       </table>
 
       <p class="ml-auto mt-1 w-64">No Faktur Pajak :</p>
-      <p class="mt-12">{{ company.signer }}</p>
+      <p class="mt-7">{{ company.signer }}</p>
       <p v-if="company.bank" class="mt-1">Bank : {{ company.bank.name }} A/C : {{ company.bank.accountNo }} A/N : {{ company.bank.accountName }}</p>
       <p v-if="invoice.note" class="no-print mt-2">Catatan: {{ invoice.note }}</p>
     </div>

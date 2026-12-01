@@ -8,7 +8,7 @@ import AppModal from '@/shared/components/AppModal.vue'
 import { db, find } from '@/services/db'
 import {
   itemsOf, paymentsOf, invoiceSummary, supplierOf,
-  recordPurchasePayment, deletePurchasePayment, saveItems, deleteItem, itemStock, tahapNota,
+  recordPurchasePayment, deletePurchasePayment, saveItems, updateItem, deleteItem, itemStock, tahapNota,
 } from '@/services/purchasing'
 import { toneClass } from '@/shared/utils/tone'
 import { labelPembayaran, cashAccountLabel, tempoHari } from '@/services/rekap'
@@ -45,6 +45,25 @@ function simpanBarang() {
   if (!res.ok) return toast.error(res.message)
   toast.success(`${valid.length} barang disimpan.`)
   rows.value = [blankRow()]
+}
+
+// Saran nama dari barang lama supaya penamaan seragam; nama sama (abaikan huruf besar) dipakai sekali, yang terakhir menang.
+const namaLama = computed(() => {
+  const m = new Map()
+  db.items.forEach((i) => i.name && m.set(i.name.toLowerCase(), i))
+  return [...m.values()]
+})
+function isiSatuan(r) {
+  const lama = namaLama.value.find((i) => i.name.toLowerCase() === r.name.toLowerCase())
+  if (lama?.unit) r.unit = lama.unit
+}
+
+const ubah = ref(null)
+function simpanUbah() {
+  const res = updateItem(ubah.value.id, ubah.value)
+  if (!res.ok) return toast.error(res.message)
+  toast.success('Barang diubah.')
+  ubah.value = null
 }
 
 async function hapusItem(item) {
@@ -174,19 +193,30 @@ async function hapusPayment(p) {
             <tr v-for="item in items" :key="item.id">
               <td class="font-mono text-xs text-slate-500">{{ item.code }}</td>
               <td class="font-medium text-slate-800">{{ item.name }}</td>
-              <td class="text-right">{{ item.qty }} {{ item.unit }}</td>
-              <td class="text-right">{{ rupiah(item.unitPrice) }}</td>
+              <template v-if="ubah?.id === item.id">
+                <td class="text-right"><input v-model.number="ubah.qty" class="input w-20" type="number" min="0" /> {{ item.unit }}</td>
+                <td class="text-right"><input v-model.number="ubah.unitPrice" class="input w-36" type="number" min="0" /></td>
+              </template>
+              <template v-else>
+                <td class="text-right">{{ item.qty }} {{ item.unit }}</td>
+                <td class="text-right">{{ rupiah(item.unitPrice) }}</td>
+              </template>
               <td class="text-right">{{ rupiah(item.subtotal) }}</td>
               <td class="text-right">{{ itemStock(item) }}</td>
               <td class="text-right">
-                <button v-if="can('item.manage')" class="btn-ghost btn-sm text-rose-600 hover:bg-rose-50" @click="hapusItem(item)">Hapus</button>
+                <template v-if="ubah?.id === item.id">
+                  <button class="btn-primary btn-sm" @click="simpanUbah">Simpan</button>
+                  <button class="btn-ghost btn-sm" @click="ubah = null">Batal</button>
+                </template>
+                <button v-else-if="can('item.manage')" class="btn-ghost btn-sm" @click="ubah = { id: item.id, qty: item.qty, unitPrice: item.unitPrice }">Ubah</button>
+                <button v-if="can('item.manage') && ubah?.id !== item.id" class="btn-ghost btn-sm text-rose-600 hover:bg-rose-50" @click="hapusItem(item)">Hapus</button>
               </td>
             </tr>
           </tbody>
           <tbody v-if="can('item.manage')" class="bg-slate-50">
             <tr v-for="(r, idx) in rows" :key="'n' + idx">
               <td class="text-xs text-slate-400">baru</td>
-              <td><input v-model.trim="r.name" class="input" placeholder="Nama barang" /></td>
+              <td><input v-model.trim="r.name" class="input" list="nama-barang-lama" placeholder="Nama barang" @change="isiSatuan(r)" /></td>
               <td><div class="flex gap-1"><input v-model.number="r.qty" class="input w-20" type="number" min="0" /><input v-model.trim="r.unit" class="input w-20" /></div></td>
               <td><input v-model.number="r.unitPrice" class="input w-36" type="number" min="0" placeholder="0" /></td>
               <td class="text-right">{{ rupiah(Number(r.qty || 0) * Number(r.unitPrice || 0)) }}</td>
@@ -206,6 +236,7 @@ async function hapusPayment(p) {
             </tr>
           </tbody>
         </table>
+        <datalist id="nama-barang-lama"><option v-for="i in namaLama" :key="i.id" :value="i.name" /></datalist>
       </div>
     </div>
 
