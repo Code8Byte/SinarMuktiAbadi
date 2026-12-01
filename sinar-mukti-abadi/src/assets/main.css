@@ -87,23 +87,8 @@
   .reel-tab-active { @apply bg-surface text-slate-900; border-bottom-color: theme('colors.brand.500'); }
   .reel-panel { @apply rounded-b-xl rounded-tr-xl bg-surface p-4 shadow-[0_1px_2px_rgba(17,17,17,.06),0_6px_16px_-10px_rgba(17,17,17,.18)]; }
 
-  /* Angka pada tab: hitungan tetap terlihat tanpa harus pindah tab, supaya
-     "dikasih tahu, bukan mencari" tidak hilang gara-gara kolomnya jadi tab. */
-  /* Nav bar memakai bahasa visual yang sama dengan tab papan: item aktif adalah
-     "figure" dengan garis bawah oranye, dan labelnya bergulir masuk seperti
-     gulungan mesin slot saat halaman berganti. */
-  .navreel { @apply flex items-center gap-0.5; }
-  .navreel-item {
-    @apply relative overflow-hidden rounded-md border-b-2 border-transparent px-3 py-1.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-200/60 hover:text-slate-900;
-  }
-  .navreel-item-active { @apply bg-surface font-semibold text-slate-900; border-bottom-color: theme('colors.brand.500'); }
-  .navreel-roll { animation: reel-roll 260ms cubic-bezier(.2, .8, .2, 1); }
-
-  @keyframes reel-roll {
-    0% { transform: translateY(105%); opacity: 0; }
-    65% { transform: translateY(-8%); opacity: 1; }
-    100% { transform: translateY(0); opacity: 1; }
-  }
+  .nav-item { @apply rounded-md border-b-2 border-transparent px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900; }
+  .nav-item-active { @apply font-semibold text-slate-900; border-bottom-color: theme('colors.brand.500'); }
 
   /* Tabel cetak nota: semua garis 1px hitam, jadi tidak ada yang tebal/tipis. */
   .nota-tbl { border-collapse: collapse; }
@@ -113,6 +98,8 @@
   .nota-tbl td.nota-lepas { border-left: 0; border-bottom: 0; }
   .nota-tbl th.text-right { text-align: right; }
 
+  /* Angka pada tab: hitungan tetap terlihat tanpa harus pindah tab, supaya
+     "dikasih tahu, bukan mencari" tidak hilang gara-gara kolomnya jadi tab. */
   .reel-count { @apply inline-flex min-w-[1.5rem] justify-center rounded-full px-1.5 py-px text-xs font-bold; }
 }
 

@@ -43,7 +43,7 @@ async function logout() {
 <template>
   <div class="flex min-h-screen flex-col">
     <header class="no-print sticky top-0 z-30 border-b border-slate-300 bg-surface">
-      <div class="mx-auto flex max-w-[1240px] items-center justify-between gap-4 px-4 py-2.5">
+      <div class="mx-auto flex max-w-[1240px] items-center justify-between gap-6 px-4 py-2.5">
         <RouterLink :to="{ name: 'dashboard' }" class="flex min-w-0 shrink-0 items-center gap-2.5">
           <img :src="company.icon" alt="" class="h-9 w-9 shrink-0" />
           <div class="min-w-0">
@@ -51,24 +51,24 @@ async function logout() {
           </div>
         </RouterLink>
 
-        <nav class="navreel relative hidden lg:flex">
+        <nav class="hidden flex-1 items-center justify-center gap-1 lg:flex">
           <template v-for="group in groups" :key="group.title">
             <RouterLink
               v-if="!group.items"
               :to="group.to"
-              class="navreel-item"
-              :class="isActiveGroup(group) ? 'navreel-item-active' : ''"
+              class="nav-item"
+              :class="isActiveGroup(group) ? 'nav-item-active' : ''"
             >
-              <span :key="route.name" class="block" :class="isActiveGroup(group) ? 'navreel-roll' : ''">{{ group.title }}</span>
+              {{ group.title }}
             </RouterLink>
 
             <div v-else class="relative">
               <button
-                class="navreel-item"
-                :class="isActiveGroup(group) ? 'navreel-item-active' : ''"
+                class="nav-item"
+                :class="isActiveGroup(group) ? 'nav-item-active' : ''"
                 @click="toggle(group.title)"
               >
-                <span :key="route.name" class="block" :class="isActiveGroup(group) ? 'navreel-roll' : ''">{{ group.title }}</span>
+                {{ group.title }}<span class="ml-1 text-xs text-slate-400">▾</span>
               </button>
 
               <div v-if="openGroup === group.title" class="absolute left-0 top-full z-40 mt-1 w-56 overflow-hidden rounded-lg bg-surface py-1 shadow-[0_2px_4px_rgba(17,17,17,.08),0_12px_28px_-12px_rgba(17,17,17,.3)]">
@@ -95,7 +95,7 @@ async function logout() {
 
       <div v-if="mobileOpen" class="border-t border-slate-200 px-4 pb-4 pt-1 lg:hidden">
         <div v-for="group in groups" :key="group.title" class="py-1">
-          <RouterLink v-if="!group.items" :to="group.to" class="block rounded-md px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">
+          <RouterLink v-if="!group.items" :to="group.to" class="block rounded-md px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100" active-class="bg-brand-50 font-semibold !text-brand-700">
             {{ group.title }}
           </RouterLink>
           <template v-else>
