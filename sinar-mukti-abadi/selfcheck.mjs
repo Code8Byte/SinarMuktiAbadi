@@ -554,3 +554,18 @@ ok(terbilang(1398600) === 'Satu Juta Tiga Ratus Sembilan Puluh Delapan Ribu Enam
 ok(terbilang(111011) === 'Seratus Sebelas Ribu Sebelas Rupiah', 'terbilang seratus/sebelas: ' + terbilang(111011))
 const { tinggiKertas } = await import('./src/shared/utils/cetak.js')
 ok(tinggiKertas(500) === 14 && tinggiKertas(600) === 28, 'nota pendek 14 cm, panjang 28 cm')
+
+// Nama mirip & alokasi stok antar nota.
+{
+  const P = await import('./src/services/purchasing.js')
+  ok(P.namaMirip('Nachi Mata Bor dia 6.2 mm', 'Nachi Mata  Bor dia. 6.2mm') === true, 'nama mirip: beda spasi/titik')
+  ok(P.namaMirip('Nachi Mata Bor dia 6.2 mm', 'Nachi Mata Bor dia 6.5 mm') === false, 'nama beda ukuran tidak dianggap mirip')
+  ok(P.namaMirip('Mata Bor 18.0 mm', 'Mata Bor 18 mm') === true, '18.0 = 18')
+  const a = { id: 9001, name: 'Uji Lot', qty: 1, qtyOut: 0, unitPrice: 1000 }
+  const b = { id: 9002, name: 'uji  lot', qty: 2, qtyOut: 0, unitPrice: 1200 }
+  db.items.push(a, b)
+  ok(P.stokSenama(a) === 3, 'stok senama terakumulasi')
+  const al = P.alokasiStok(a, 2)
+  ok(al.length === 2 && al[0].qty === 1 && al[1].qty === 1, 'alokasi FIFO antar lot')
+  db.items.splice(db.items.indexOf(a), 2)
+}

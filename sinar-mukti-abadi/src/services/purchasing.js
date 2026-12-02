@@ -237,3 +237,42 @@ export function alokasiStok(item, qty) {
   }
   return hasil
 }
+
+// Nama "hampir sama": angka harus sama persis nilainya (6.2 ≠ 6.5, 18.0 = 18),
+// teks sisanya boleh beda paling banyak 2 huruf (salah ketik, spasi, tanda baca).
+function bentukNama(nama) {
+  const s = String(nama || '').toLowerCase()
+  const angka = (s.match(/\d+(?:[.,]\d+)?/g) || []).map((n) => parseFloat(n.replace(',', '.')))
+  const teks = s.replace(/\d+(?:[.,]\d+)?/g, '#').replace(/[^a-z#]+/g, '')
+  return { angka: angka.join('|'), teks }
+}
+function jarak(a, b) {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j)
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i]
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+    prev = cur
+  }
+  return prev[b.length]
+}
+export function namaMirip(a, b) {
+  if (kunciNama({ name: a }) === kunciNama({ name: b })) return false
+  const x = bentukNama(a); const y = bentukNama(b)
+  return x.angka === y.angka && jarak(x.teks, y.teks) <= 2
+}
+
+// Daftar pasangan nama berbeda yang mirip, dari semua barang.
+export function pasanganNamaMirip() {
+  const nama = [...new Map(db.items.filter((i) => i.name).map((i) => [kunciNama(i), i.name])).values()]
+  const hasil = []
+  for (let i = 0; i < nama.length; i++) for (let j = i + 1; j < nama.length; j++) {
+    if (namaMirip(nama[i], nama[j])) hasil.push([nama[i], nama[j]])
+  }
+  return hasil
+}
+
+// Samakan nama semua lot bernama `dari` menjadi `ke`. Dokumen SO/SJ lama tetap memakai teks aslinya.
+export function samakanNama(dari, ke) {
+  const k = kunciNama({ name: dari })
+  db.items.filter((i) => kunciNama(i) === k).forEach((i) => update('items', i.id, { name: ke }))
+}

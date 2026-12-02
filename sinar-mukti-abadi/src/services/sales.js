@@ -597,13 +597,16 @@ export function marginSummary() {
       sj.lines.forEach((l) => {
         const soLine = so.lines.find((x) => x.id === l.salesOrderLineId)
         if (!soLine) return
-        const unitCost = lineUnitCost(soLine)
-        if (!unitCost) {
+        // Modal per lot asal stok (alokasi SJ); SJ lama tanpa alokasi pakai harga lot baris SO.
+        const biaya = l.alokasi?.length
+          ? l.alokasi.reduce((a, x) => a + Number(x.qty) * Number(find('items', x.itemId)?.unitPrice || 0), 0)
+          : Number(l.qty) * lineUnitCost(soLine)
+        if (!biaya) {
           missingCost += 1
           return
         }
         revenue += Number(l.qty) * Number(soLine.unitPrice || 0)
-        cost += Number(l.qty) * unitCost
+        cost += biaya
       })
     })
   })

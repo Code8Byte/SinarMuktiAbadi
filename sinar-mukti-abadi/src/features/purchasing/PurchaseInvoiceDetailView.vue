@@ -8,7 +8,7 @@ import AppModal from '@/shared/components/AppModal.vue'
 import { db, find } from '@/services/db'
 import {
   itemsOf, paymentsOf, invoiceSummary, supplierOf,
-  recordPurchasePayment, deletePurchasePayment, saveItems, updateItem, deleteItem, itemStock, tahapNota,
+  recordPurchasePayment, deletePurchasePayment, saveItems, updateItem, deleteItem, itemStock, tahapNota, namaMirip,
 } from '@/services/purchasing'
 import { toneClass } from '@/shared/utils/tone'
 import { labelPembayaran, cashAccountLabel, tempoHari } from '@/services/rekap'
@@ -53,6 +53,7 @@ const namaLama = computed(() => {
   db.items.forEach((i) => i.name && m.set(i.name.toLowerCase(), i))
   return [...m.values()]
 })
+const miripDengan = (r) => (r.name ? namaLama.value.find((i) => namaMirip(r.name, i.name)) : null)
 function isiSatuan(r) {
   const lama = namaLama.value.find((i) => i.name.toLowerCase() === r.name.toLowerCase())
   if (lama?.unit) r.unit = lama.unit
@@ -216,7 +217,8 @@ async function hapusPayment(p) {
           <tbody v-if="can('item.manage')" class="bg-slate-50">
             <tr v-for="(r, idx) in rows" :key="'n' + idx">
               <td class="text-xs text-slate-400">baru</td>
-              <td><input v-model.trim="r.name" class="input" list="nama-barang-lama" placeholder="Nama barang" @change="isiSatuan(r)" /></td>
+              <td><input v-model.trim="r.name" class="input" list="nama-barang-lama" placeholder="Nama barang" @change="isiSatuan(r)" />
+                <p v-if="miripDengan(r)" class="mt-1 text-xs text-rust-700">Mirip "{{ miripDengan(r).name }}" · <button type="button" class="font-semibold underline" @click="r.name = miripDengan(r).name; isiSatuan(r)">pakai nama ini</button></p></td>
               <td><div class="flex gap-1"><input v-model.number="r.qty" class="input w-20" type="number" min="0" /><input v-model.trim="r.unit" class="input w-20" /></div></td>
               <td><input v-model.number="r.unitPrice" class="input w-36" type="number" min="0" placeholder="0" /></td>
               <td class="text-right">{{ rupiah(Number(r.qty || 0) * Number(r.unitPrice || 0)) }}</td>

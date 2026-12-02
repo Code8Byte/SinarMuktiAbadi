@@ -4,7 +4,10 @@ import PageHeader from '@/shared/components/PageHeader.vue'
 import DataTable from '@/shared/components/DataTable.vue'
 import EmptyState from '@/shared/components/EmptyState.vue'
 import { db, find } from '@/services/db'
-import { itemStock } from '@/services/purchasing'
+import { itemStock, pasanganNamaMirip, samakanNama } from '@/services/purchasing'
+import { usePermission } from '@/shared/composables/usePermission'
+const { can } = usePermission()
+const mirip = computed(() => pasanganNamaMirip())
 import { rupiah } from '@/shared/utils/format'
 
 const rows = computed(() =>
@@ -40,6 +43,18 @@ const columns = [
         <RouterLink class="btn-primary" :to="{ name: 'purchase-invoices' }">Catat Barang lewat Nota Supplier</RouterLink>
       </template>
     </PageHeader>
+
+    <div v-if="mirip.length && can('item.manage')" class="card mb-4 p-4">
+      <h2 class="text-sm font-semibold text-slate-800">Nama barang hampir sama ({{ mirip.length }})</h2>
+      <p class="mb-2 text-xs text-slate-500">Cek dulu: kalau memang barang yang sama, pilih nama yang dipakai supaya stoknya jadi satu.</p>
+      <ul class="divide-y divide-slate-100 text-sm">
+        <li v-for="[a, b] in mirip" :key="a + '|' + b" class="flex flex-wrap items-center gap-2 py-2">
+          <span class="flex-1">"{{ a }}" ↔ "{{ b }}"</span>
+          <button class="btn-secondary btn-sm" @click="samakanNama(b, a)">Pakai "{{ a }}"</button>
+          <button class="btn-secondary btn-sm" @click="samakanNama(a, b)">Pakai "{{ b }}"</button>
+        </li>
+      </ul>
+    </div>
 
     <EmptyState
       v-if="!rows.length"
