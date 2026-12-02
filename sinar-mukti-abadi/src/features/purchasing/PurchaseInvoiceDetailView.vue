@@ -8,7 +8,7 @@ import AppModal from '@/shared/components/AppModal.vue'
 import { db, find } from '@/services/db'
 import {
   itemsOf, paymentsOf, invoiceSummary, supplierOf,
-  recordPurchasePayment, deletePurchasePayment, saveItems, updateItem, deleteItem, itemStock, tahapNota, namaMirip,
+  recordPurchasePayment, deletePurchasePayment, saveItems, updateItem, deleteItem, itemStock, tahapNota, namaMirip, samakanNama,
 } from '@/services/purchasing'
 import { toneClass } from '@/shared/utils/tone'
 import { labelPembayaran, cashAccountLabel, tempoHari } from '@/services/rekap'
@@ -53,7 +53,14 @@ const namaLama = computed(() => {
   db.items.forEach((i) => i.name && m.set(i.name.toLowerCase(), i))
   return [...m.values()]
 })
-const miripDengan = (r) => (r.name ? namaLama.value.find((i) => namaMirip(r.name, i.name)) : null)
+// r.bukanMirip: nama yang sudah dinyatakan "barang beda", supaya peringatannya tidak muncul lagi.
+const miripDengan = (r) => (r.name ? namaLama.value.find((i) => namaMirip(r.name, i.name) && i.name !== r.bukanMirip) : null)
+function pakaiNamaLama(r) { r.name = miripDengan(r).name; isiSatuan(r) }
+async function pakaiNamaBaru(r) {
+  const lama = miripDengan(r).name
+  if (!(await konfirmasi(`Ganti nama semua barang "${lama}" menjadi "${r.name}"?`))) return
+  samakanNama(lama, r.name)
+}
 function isiSatuan(r) {
   const lama = namaLama.value.find((i) => i.name.toLowerCase() === r.name.toLowerCase())
   if (lama?.unit) r.unit = lama.unit
@@ -218,7 +225,14 @@ async function hapusPayment(p) {
             <tr v-for="(r, idx) in rows" :key="'n' + idx">
               <td class="text-xs text-slate-400">baru</td>
               <td><input v-model.trim="r.name" class="input" list="nama-barang-lama" placeholder="Nama barang" @change="isiSatuan(r)" />
-                <p v-if="miripDengan(r)" class="mt-1 text-xs text-rust-700">Mirip "{{ miripDengan(r).name }}" · <button type="button" class="font-semibold underline" @click="r.name = miripDengan(r).name; isiSatuan(r)">pakai nama ini</button></p></td>
+                <div v-if="miripDengan(r)" class="mt-1 rounded border border-amber-300 bg-amber-50 p-2 text-xs">
+                  <p class="mb-1 text-slate-700">Mirip barang lama "<b>{{ miripDengan(r).name }}</b>". Barang yang sama?</p>
+                  <div class="flex flex-wrap gap-1">
+                    <button type="button" class="btn-secondary btn-sm" @click="pakaiNamaLama(r)">A · Pakai "{{ miripDengan(r).name }}"</button>
+                    <button type="button" class="btn-secondary btn-sm" @click="pakaiNamaBaru(r)">B · Pakai "{{ r.name }}"</button>
+                    <button type="button" class="btn-ghost btn-sm" @click="r.bukanMirip = miripDengan(r).name">Barang beda</button>
+                  </div>
+                </div></td>
               <td><div class="flex gap-1"><input v-model.number="r.qty" class="input w-20" type="number" min="0" /><input v-model.trim="r.unit" class="input w-20" /></div></td>
               <td><input v-model.number="r.unitPrice" class="input w-36" type="number" min="0" placeholder="0" /></td>
               <td class="text-right">{{ rupiah(Number(r.qty || 0) * Number(r.unitPrice || 0)) }}</td>

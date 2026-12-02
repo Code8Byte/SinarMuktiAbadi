@@ -5,9 +5,13 @@ import DataTable from '@/shared/components/DataTable.vue'
 import EmptyState from '@/shared/components/EmptyState.vue'
 import { db, find } from '@/services/db'
 import { itemStock, kunciNama, pasanganNamaMirip, samakanNama } from '@/services/purchasing'
+import { konfirmasi } from '@/shared/composables/useToast'
 import { usePermission } from '@/shared/composables/usePermission'
 const { can } = usePermission()
 const mirip = computed(() => pasanganNamaMirip())
+async function samakan(dari, ke) {
+  if (await konfirmasi(`Ganti nama semua barang "${dari}" menjadi "${ke}"?`)) samakanNama(dari, ke)
+}
 import { rupiah } from '@/shared/utils/format'
 
 // Satu baris per nama barang: lot dari nota berbeda dijumlah jadi satu.
@@ -66,8 +70,8 @@ const columns = [
       <ul class="divide-y divide-slate-100 text-sm">
         <li v-for="[a, b] in mirip" :key="a + '|' + b" class="flex flex-wrap items-center gap-2 py-2">
           <span class="flex-1">"{{ a }}" ↔ "{{ b }}"</span>
-          <button class="btn-secondary btn-sm" @click="samakanNama(b, a)">Pakai "{{ a }}"</button>
-          <button class="btn-secondary btn-sm" @click="samakanNama(a, b)">Pakai "{{ b }}"</button>
+          <button class="btn-secondary btn-sm" @click="samakan(b, a)">Pakai "{{ a }}"</button>
+          <button class="btn-secondary btn-sm" @click="samakan(a, b)">Pakai "{{ b }}"</button>
         </li>
       </ul>
     </div>
