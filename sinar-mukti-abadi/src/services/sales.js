@@ -3,7 +3,7 @@ import { docNumber, padNumber, tahapLabel } from './numbering'
 import { computePaymentStatus, outstanding, sumPayments } from '@/shared/utils/payment'
 import { addDays, today, rupiah } from '@/shared/utils/format'
 import { company, features } from '@/config/company'
-import { PPN_RATE, computeTotals } from './purchasing'
+import { PPN_RATE, computeTotals, alokasiStok } from './purchasing'
 
 export { PPN_RATE, computeTotals }
 
@@ -313,15 +313,20 @@ export function createDeliveryNote(payload) {
     deliveredAt: payload.deliveredAt,
     penerima: payload.penerima || '',
     note: payload.note || '',
-    lines: lines.map((l) => ({ salesOrderLineId: Number(l.salesOrderLineId), qty: Number(l.qty) })),
+    lines: lines.map((l) => {
+      const soLine = so.lines.find((x) => x.id === Number(l.salesOrderLineId))
+      const item = soLine.itemId ? find('items', soLine.itemId) : null
+      // alokasi: lot mana saja yang dikurangi, supaya hapus SJ bisa mengembalikan persis.
+      return { salesOrderLineId: soLine.id, qty: Number(l.qty), alokasi: item ? alokasiStok(item, l.qty) : [] }
+    }),
   })
-  lines.forEach((l) => {
-    const soLine = so.lines.find((x) => x.id === Number(l.salesOrderLineId))
-    soLine.qtyDelivered = Number(soLine.qtyDelivered || 0) + Number(l.qty)
-    if (soLine.itemId) {
-      const item = find('items', soLine.itemId)
-      if (item) item.qtyOut = Number(item.qtyOut || 0) + Number(l.qty)
-    }
+  row.lines.forEach((l) => {
+    const soLine = so.lines.find((x) => x.id === l.salesOrderLineId)
+    soLine.qtyDelivered = Number(soLine.qtyDelivered || 0) + l.qty
+    l.alokasi.forEach((a) => {
+      const item = find('items', a.itemId)
+      if (item) item.qtyOut = Number(item.qtyOut || 0) + a.qty
+    })
   })
   syncSoStatus(so.id)
   return { ok: true, row }
@@ -338,10 +343,12 @@ export function deleteDeliveryNote(id) {
     const soLine = so?.lines.find((x) => x.id === l.salesOrderLineId)
     if (soLine) {
       soLine.qtyDelivered = Math.max(Number(soLine.qtyDelivered || 0) - Number(l.qty), 0)
-      if (soLine.itemId) {
-        const item = find('items', soLine.itemId)
-        if (item) item.qtyOut = Math.max(Number(item.qtyOut || 0) - Number(l.qty), 0)
-      }
+      // SJ lama tanpa alokasi: seluruh qty dulu dibebankan ke lot baris SO.
+      const alokasi = l.alokasi || (soLine.itemId ? [{ itemId: soLine.itemId, qty: Number(l.qty) }] : [])
+      alokasi.forEach((a) => {
+        const item = find('items', a.itemId)
+        if (item) item.qtyOut = Math.max(Number(item.qtyOut || 0) - Number(a.qty), 0)
+      })
     }
   })
   remove('deliveryNotes', id)

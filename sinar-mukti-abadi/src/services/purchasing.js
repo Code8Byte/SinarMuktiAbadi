@@ -206,3 +206,34 @@ export function deletePurchasePayment(id) {
 export function itemStock(item) {
   return Number(item.qty || 0) - Number(item.qtyOut || 0)
 }
+
+// Barang dicatat per nota (lot); lot bernama sama dihitung sebagai satu barang.
+const kunciNama = (item) => String(item?.name || '').trim().toLowerCase().replace(/\s+/g, ' ')
+
+// Lot bernama sama, lot yang dipilih dulu lalu sisanya urut paling lama (FIFO).
+export function lotSenama(item) {
+  if (!item) return []
+  const k = kunciNama(item)
+  return [item, ...db.items.filter((i) => i.id !== item.id && kunciNama(i) === k).sort((a, b) => a.id - b.id)]
+}
+
+export function stokSenama(item) {
+  return lotSenama(item).reduce((a, i) => a + itemStock(i), 0)
+}
+
+// Bagi qty keluar ke lot bernama sama; kelebihan tetap dibebankan ke lot pertama.
+export function alokasiStok(item, qty) {
+  const lots = lotSenama(item)
+  const hasil = []
+  let sisa = Number(qty)
+  for (const lot of lots) {
+    const ambil = Math.min(sisa, Math.max(itemStock(lot), 0))
+    if (ambil > 0) { hasil.push({ itemId: lot.id, qty: ambil }); sisa -= ambil }
+  }
+  if (sisa > 0 && lots.length) {
+    const ada = hasil.find((h) => h.itemId === lots[0].id)
+    if (ada) ada.qty += sisa
+    else hasil.unshift({ itemId: lots[0].id, qty: sisa })
+  }
+  return hasil
+}

@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { db, find } from '@/services/db'
-import { itemStock } from '@/services/purchasing'
+import { stokSenama } from '@/services/purchasing'
 import { rupiah } from '@/shared/utils/format'
 import ItemPicker from './ItemPicker.vue'
 
@@ -56,7 +56,7 @@ const total = computed(() => lines.value.reduce((a, l) => a + Number(l.qty || 0)
             <td>
               <ItemPicker v-model="line.itemId" @pilih="onItemChange(line)" />
             </td>
-            <td><input v-model.number="line.qty" class="input" type="number" min="0" step="1" /><p v-if="find('items', line.itemId) && line.qty > itemStock(find('items', line.itemId))" class="mt-1 text-xs font-semibold text-rust-700">stok kurang</p></td>
+            <td><input v-model.number="line.qty" class="input" type="number" min="0" step="1" /><p v-if="find('items', line.itemId) && line.qty > stokSenama(find('items', line.itemId))" class="mt-1 text-xs font-semibold text-rust-700">stok kurang</p></td>
             <td><input v-model.trim="line.unit" class="input" /></td>
             <td><input v-model.number="line.unitPrice" class="input" type="number" min="0" step="1" /><p v-if="find('items', line.itemId)" class="mt-1 text-xs text-slate-500">modal {{ rupiah(find('items', line.itemId).unitPrice) }}</p></td>
             <td class="text-right font-medium">{{ rupiah(Number(line.qty || 0) * Number(line.unitPrice || 0)) }}</td>

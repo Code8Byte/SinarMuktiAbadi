@@ -2,7 +2,7 @@
 // Kolom cari barang: ketik, lalu daftar hasil muncul tepat di bawah kolom isian.
 import { computed, ref, watch } from 'vue'
 import { db, find } from '@/services/db'
-import { itemStock } from '@/services/purchasing'
+import { itemStock, lotSenama, stokSenama } from '@/services/purchasing'
 
 const props = defineProps({ modelValue: { type: Number, default: null } })
 const emit = defineEmits(['update:modelValue', 'pilih'])
@@ -18,7 +18,13 @@ const hasil = computed(() => {
   const cocok = k && k !== label(find('items', props.modelValue)).toLowerCase()
     ? db.items.filter((i) => label(i).toLowerCase().includes(k))
     : db.items
-  return cocok.slice(0, 50) // shortcut: maks 50 hasil, ketik lebih spesifik kalau barang sangat banyak
+  // Satu baris per nama barang; wakilnya lot tertua yang masih ada stok.
+  const perNama = new Map()
+  for (const i of cocok) {
+    const k = i.name.trim().toLowerCase().replace(/\s+/g, ' ')
+    if (!perNama.has(k)) perNama.set(k, lotSenama(i).slice().sort((a, b) => a.id - b.id).find((l) => itemStock(l) > 0) || i)
+  }
+  return [...perNama.values()].slice(0, 50) // shortcut: maks 50 hasil, ketik lebih spesifik kalau barang sangat banyak
 })
 
 function pilih(item) {
@@ -56,7 +62,7 @@ function tombol(e) {
         @mousedown.prevent="pilih(item)" @mouseenter="sorot = i"
       >
         <span class="text-slate-900">{{ label(item) }}</span>
-        <span class="shrink-0 text-slate-500">sisa {{ itemStock(item) }} {{ item.unit }}</span>
+        <span class="shrink-0 text-slate-500">sisa {{ stokSenama(item) }} {{ item.unit }}</span>
       </li>
       <li v-if="!hasil.length" class="px-3 py-2 text-sm text-slate-400">Barang tidak ditemukan.</li>
     </ul>
