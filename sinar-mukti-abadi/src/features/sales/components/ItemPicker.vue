@@ -2,7 +2,7 @@
 // Kolom cari barang: ketik, lalu daftar hasil muncul tepat di bawah kolom isian.
 import { computed, ref, watch } from 'vue'
 import { db, find } from '@/services/db'
-import { itemStock, lotSenama, stokSenama } from '@/services/purchasing'
+import { itemStock, kunciNama, lotSenama, stokSenama } from '@/services/purchasing'
 
 const props = defineProps({ modelValue: { type: Number, default: null } })
 const emit = defineEmits(['update:modelValue', 'pilih'])
@@ -21,8 +21,8 @@ const hasil = computed(() => {
   // Satu baris per nama barang; wakilnya lot tertua yang masih ada stok.
   const perNama = new Map()
   for (const i of cocok) {
-    const k = i.name.trim().toLowerCase().replace(/\s+/g, ' ')
-    if (!perNama.has(k)) perNama.set(k, lotSenama(i).slice().sort((a, b) => a.id - b.id).find((l) => itemStock(l) > 0) || i)
+    const k = kunciNama(i)
+    if (!perNama.has(k)) perNama.set(k, lotSenama(i).sort((a, b) => a.id - b.id).find((l) => itemStock(l) > 0) || i)
   }
   return [...perNama.values()].slice(0, 50) // shortcut: maks 50 hasil, ketik lebih spesifik kalau barang sangat banyak
 })

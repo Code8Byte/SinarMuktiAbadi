@@ -208,7 +208,7 @@ export function itemStock(item) {
 }
 
 // Barang dicatat per nota (lot); lot bernama sama dihitung sebagai satu barang.
-const kunciNama = (item) => String(item?.name || '').trim().toLowerCase().replace(/\s+/g, ' ')
+export const kunciNama = (item) => String(item?.name || '').trim().toLowerCase().replace(/\s+/g, ' ')
 
 // Lot bernama sama, lot yang dipilih dulu lalu sisanya urut paling lama (FIFO).
 export function lotSenama(item) {

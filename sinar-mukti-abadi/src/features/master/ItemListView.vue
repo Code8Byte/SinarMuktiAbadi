@@ -4,24 +4,40 @@ import PageHeader from '@/shared/components/PageHeader.vue'
 import DataTable from '@/shared/components/DataTable.vue'
 import EmptyState from '@/shared/components/EmptyState.vue'
 import { db, find } from '@/services/db'
-import { itemStock, pasanganNamaMirip, samakanNama } from '@/services/purchasing'
+import { itemStock, kunciNama, pasanganNamaMirip, samakanNama } from '@/services/purchasing'
 import { usePermission } from '@/shared/composables/usePermission'
 const { can } = usePermission()
 const mirip = computed(() => pasanganNamaMirip())
 import { rupiah } from '@/shared/utils/format'
 
-const rows = computed(() =>
-  db.items.map((i) => {
-    const inv = find('purchaseInvoices', i.purchaseInvoiceId)
-    const supplier = inv ? db.suppliers.find((s) => s.id === inv.supplierId) : null
+// Satu baris per nama barang: lot dari nota berbeda dijumlah jadi satu.
+const unik = (xs) => [...new Set(xs)].join(', ')
+const rows = computed(() => {
+  const grup = new Map()
+  for (const i of db.items) {
+    const k = kunciNama(i)
+    if (!grup.has(k)) grup.set(k, [])
+    grup.get(k).push(i)
+  }
+  return [...grup.values()].map((lots) => {
+    const inv = lots.map((i) => find('purchaseInvoices', i.purchaseInvoiceId))
+    const harga = lots.map((i) => Number(i.unitPrice || 0))
     return {
-      ...i,
-      invoiceNo: inv?.invoiceNo || '-',
-      supplierName: supplier?.name || '-',
-      stock: itemStock(i),
+      id: lots[0].id,
+      code: lots.map((i) => i.code).join(', '),
+      name: lots[0].name,
+      unit: lots[0].unit,
+      supplierName: unik(inv.map((v) => db.suppliers.find((s) => s.id === v?.supplierId)?.name || '-')),
+      invoiceNo: unik(inv.map((v) => v?.invoiceNo || '-')),
+      qty: lots.reduce((a, i) => a + Number(i.qty || 0), 0),
+      qtyOut: lots.reduce((a, i) => a + Number(i.qtyOut || 0), 0),
+      stock: lots.reduce((a, i) => a + itemStock(i), 0),
+      hargaMin: Math.min(...harga),
+      hargaMax: Math.max(...harga),
+      nilaiStok: lots.reduce((a, i) => a + itemStock(i) * Number(i.unitPrice || 0), 0),
     }
-  }),
-)
+  })
+})
 
 const columns = [
   { key: 'code', label: 'Kode' },
@@ -31,14 +47,14 @@ const columns = [
   { key: 'qty', label: 'Qty Masuk', align: 'right' },
   { key: 'qtyOut', label: 'Qty Keluar', align: 'right' },
   { key: 'stock', label: 'Sisa', align: 'right' },
-  { key: 'unitPrice', label: 'Harga Beli', align: 'right', raw: (r) => r.unitPrice },
+  { key: 'hargaMax', label: 'Harga Beli', align: 'right' },
 ]
 
 </script>
 
 <template>
   <div>
-    <PageHeader title="Master Barang" subtitle="Barang dicatat di halaman nota supplier dan selalu terhubung ke nota asalnya.">
+    <PageHeader title="Master Barang" subtitle="Barang bernama sama dari nota berbeda digabung jadi satu baris. Rincian per nota ada di halaman nota supplier.">
       <template #actions>
         <RouterLink class="btn-primary" :to="{ name: 'purchase-invoices' }">Catat Barang lewat Nota Supplier</RouterLink>
       </template>
@@ -72,11 +88,11 @@ const columns = [
       <template #cell-stock="{ row }">
         <span :class="row.stock > 0 ? 'font-medium text-emerald-700' : 'text-slate-400'">{{ row.stock }} {{ row.unit }}</span>
       </template>
-      <template #cell-unitPrice="{ row }">{{ rupiah(row.unitPrice) }}</template>
+      <template #cell-hargaMax="{ row }">{{ row.hargaMin === row.hargaMax ? rupiah(row.hargaMax) : rupiah(row.hargaMin) + ' – ' + rupiah(row.hargaMax) }}</template>
       <template #footer="{ rows: visible }">
         <tr>
           <td colspan="6" class="text-right">Nilai stok tersisa</td>
-          <td colspan="2" class="text-right">{{ rupiah(visible.reduce((a, r) => a + r.stock * Number(r.unitPrice || 0), 0)) }}</td>
+          <td colspan="2" class="text-right">{{ rupiah(visible.reduce((a, r) => a + r.nilaiStok, 0)) }}</td>
         </tr>
       </template>
     </DataTable>
