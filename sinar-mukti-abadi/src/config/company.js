@@ -11,6 +11,7 @@ const sma = {
   icon: '/logo-icon.png',
   city: 'Klaten',
   signer: 'Andreas Purwanto',
+  sjSigner: 'Reza', // semua surat jalan (SMA & ST) ditandatangani Reza
   bank: { name: 'BRI KCP DELANGGU-KLATEN', accountNo: '2055 - 01 - 000246 - 30 - 0', accountName: 'SINAR MUKTI ABADI' },
   features: {
     purchasing: true,
@@ -30,6 +31,11 @@ const st = {
   shortName: 'ST',
   tagline: 'Penjualan Non-PPN',
   npwp: '-',
+  address: 'Gawanan, RT 003 RW 011, Colomadu, Karanganyar',
+  city: 'Karanganyar',
+  signer: 'Reza',
+  notaSigner: 'Niken Pangastuti', // nota ST ditandatangani Niken; SJ tetap Reza (sjSigner)
+  notaTransfer: ['Pembayaran mohon ditransfer ke BCA', 'Rekening : 079.0302.231', 'Atas Nama : Niken Pangastuti - Cabang Pasar Legi'],
   logo: '/logo-st.png',
   icon: '/logo-icon-st.png',
   bank: null, // rekening SMA atas nama Sinar Mukti Abadi, jangan dipakai untuk ST

@@ -67,7 +67,10 @@ function isiSatuan(r) {
 }
 
 const ubah = ref(null)
-function simpanUbah() {
+async function simpanUbah() {
+  const item = find('items', ubah.value.id)
+  if (Number(item?.qtyOut) > 0 && ubah.value.name.toLowerCase() !== item.name.toLowerCase()
+    && !(await konfirmasi(`Barang ini sudah keluar ${item.qtyOut}. Sisa stoknya pindah ke nama "${ubah.value.name}". Lanjut?`))) return
   const res = updateItem(ubah.value.id, ubah.value)
   if (!res.ok) return toast.error(res.message)
   toast.success('Barang diubah.')
@@ -200,7 +203,15 @@ async function hapusPayment(p) {
           <tbody>
             <tr v-for="item in items" :key="item.id">
               <td class="font-mono text-xs text-slate-500">{{ item.code }}</td>
-              <td class="font-medium text-slate-800">{{ item.name }}</td>
+              <td v-if="ubah?.id === item.id"><input v-model.trim="ubah.name" class="input" list="nama-barang-lama" aria-label="Nama barang" />
+                <div v-if="miripDengan(ubah)" class="mt-1 rounded border border-amber-300 bg-amber-50 p-2 text-xs">
+                  <p class="mb-1 text-slate-700">Mirip barang lama "<b>{{ miripDengan(ubah).name }}</b>". Barang yang sama?</p>
+                  <div class="flex flex-wrap gap-1">
+                    <button type="button" class="btn-secondary btn-sm" @click="pakaiNamaLama(ubah)">A · Pakai "{{ miripDengan(ubah).name }}"</button>
+                    <button type="button" class="btn-ghost btn-sm" @click="ubah.bukanMirip = miripDengan(ubah).name">Barang beda</button>
+                  </div>
+                </div></td>
+              <td v-else class="font-medium text-slate-800">{{ item.name }}</td>
               <template v-if="ubah?.id === item.id">
                 <td class="text-right"><input v-model.number="ubah.qty" class="input w-20" type="number" min="0" /> {{ item.unit }}</td>
                 <td class="text-right"><input v-model.number="ubah.unitPrice" class="input w-36" type="number" min="0" /></td>
@@ -216,7 +227,7 @@ async function hapusPayment(p) {
                   <button class="btn-primary btn-sm" @click="simpanUbah">Simpan</button>
                   <button class="btn-ghost btn-sm" @click="ubah = null">Batal</button>
                 </template>
-                <button v-else-if="can('item.manage')" class="btn-ghost btn-sm" @click="ubah = { id: item.id, qty: item.qty, unitPrice: item.unitPrice }">Ubah</button>
+                <button v-else-if="can('item.manage')" class="btn-ghost btn-sm" @click="ubah = { id: item.id, name: item.name, qty: item.qty, unitPrice: item.unitPrice }">Ubah</button>
                 <button v-if="can('item.manage') && ubah?.id !== item.id" class="btn-ghost btn-sm text-rose-600 hover:bg-rose-50" @click="hapusItem(item)">Hapus</button>
               </td>
             </tr>

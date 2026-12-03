@@ -138,10 +138,14 @@ export function saveItems(invId, rows) {
   return { ok: true }
 }
 
-// Ubah qty/harga barang yang sudah tersimpan.
-export function updateItem(id, { qty, unitPrice }) {
+// Ubah nama/qty/harga barang yang sudah tersimpan. Tiap baris nota = lot sendiri, jadi
+// ganti nama hanya mengubah lot ini (sisa stoknya pindah ke kelompok nama baru);
+// SO/SJ lama tetap menunjuk itemId yang sama dan menyimpan teks deskripsinya sendiri.
+export function updateItem(id, { qty, unitPrice, name }) {
   const item = find('items', id)
   if (!item) return { ok: false, message: 'Barang tidak ditemukan.' }
+  name = String(name ?? item.name ?? '').trim()
+  if (!name) return { ok: false, message: 'Nama barang wajib diisi.' }
   if (unitPrice === '' || unitPrice == null) return { ok: false, message: 'Isi harga satuan (boleh 0).' }
   qty = Number(qty); unitPrice = Number(unitPrice)
   if (!(qty > 0)) return { ok: false, message: 'Qty harus lebih dari nol.' }
@@ -151,7 +155,7 @@ export function updateItem(id, { qty, unitPrice }) {
   if (inv && melebihiBayar(inv, jumlahBarang(inv.id) - Number(item.subtotal || 0) + qty * unitPrice)) {
     return { ok: false, message: 'Tidak bisa disimpan: nilai nota jadi lebih kecil dari yang sudah dibayar.' }
   }
-  saveItem({ qty, unitPrice }, id)
+  saveItem({ qty, unitPrice, name }, id)
   return { ok: true }
 }
 

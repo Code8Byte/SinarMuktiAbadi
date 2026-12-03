@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { soBilling, soProgress } from '@/services/sales'
+import { features } from '@/config/company'
 import { toneClass } from '@/shared/utils/tone'
 import { rupiah, tanggal } from '@/shared/utils/format'
 
@@ -11,8 +12,9 @@ const props = defineProps({ so: { type: Object, required: true } })
 const billing = computed(() => soBilling(props.so))
 const progress = computed(() => soProgress(props.so))
 
-const ALASAN_CLOSE =
-  'SO jadi Close setelah semua barang terkirim dan SO ditandai Sudah Faktur. Pembayaran punya status sendiri dan boleh menyusul.'
+const ALASAN_CLOSE = features.ppn
+  ? 'SO jadi Close setelah semua barang terkirim dan SO ditandai Sudah Faktur. Pembayaran punya status sendiri dan boleh menyusul.'
+  : 'SO jadi Close setelah semua barang terkirim dan semua surat jalan sudah dibuat nota. Pembayaran punya status sendiri dan boleh menyusul.'
 
 const tahap = computed(() => {
   const b = billing.value

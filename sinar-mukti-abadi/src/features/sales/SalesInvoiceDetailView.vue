@@ -8,7 +8,7 @@ import StatusBadge from '@/shared/components/StatusBadge.vue'
 import AppModal from '@/shared/components/AppModal.vue'
 import { find } from '@/services/db'
 import ReceivablePaymentModal from './components/ReceivablePaymentModal.vue'
-import { company } from '@/config/company'
+import { company, features } from '@/config/company'
 import {
   customerOf, salesInvoiceSummary, receivablePaymentsOf,
   deleteReceivablePayment,
@@ -27,6 +27,12 @@ const invoice = computed(() => find('salesInvoices', route.params.id))
 const customer = computed(() => (invoice.value ? customerOf(invoice.value) : null))
 const so = computed(() => (invoice.value ? find('salesOrders', invoice.value.salesOrderId) : null))
 const summary = computed(() => (invoice.value ? salesInvoiceSummary(invoice.value) : null))
+// Kepada manual di invoice (seperti SJ); kosong = data customer.
+const kepada = computed(() => ({
+  nama: invoice.value?.kepada || customer.value?.name,
+  up: invoice.value?.penerima || customer.value?.pic,
+  alamat: invoice.value?.alamat || customer.value?.address,
+}))
 const payments = computed(() => (invoice.value ? receivablePaymentsOf(invoice.value.id) : []))
 
 
@@ -96,6 +102,7 @@ onMounted(() => {
 
     <div class="print-area inv-print mx-auto rounded-lg border border-slate-200 bg-white shadow-sm">
       <!-- Tata letak mengikuti SAMPLE NOTA.xls sel per sel. -->
+      <template v-if="features.ppn">
       <div class="flex items-start justify-between">
         <img v-if="company.logo" :src="company.logo" :alt="company.title" class="h-12 w-auto" />
         <p class="mr-10 text-base font-bold">INVOICE</p>
@@ -107,8 +114,8 @@ onMounted(() => {
         <span>No Nota</span><span>:</span>
         <span class="flex justify-between gap-4"><span>{{ invoice.invoiceNo }}</span><span v-if="customer?.npwp && customer.npwp !== '-'" class="w-[42%]">NPWP : {{ customer.npwp }}</span></span>
         <span>Kepada</span><span>:</span>
-        <span class="flex justify-between gap-4"><span>{{ customer?.name }}</span><span v-if="customer?.pic" class="w-[42%]">Up. {{ customer.pic }}</span></span>
-        <span>Alamat</span><span>:</span><span>{{ customer?.address || '-' }}</span>
+        <span class="flex justify-between gap-4"><span>{{ kepada.nama }}</span><span v-if="kepada.up" class="w-[42%]">Up. {{ kepada.up }}</span></span>
+        <span>Alamat</span><span>:</span><span>{{ kepada.alamat || '-' }}</span>
         <span>No. PO</span><span>:</span><span>{{ so?.poNo || '-' }}</span>
       </div>
 
@@ -141,9 +148,54 @@ onMounted(() => {
         </tbody>
       </table>
 
-      <p class="ml-auto mt-1 w-64">No Faktur Pajak :</p>
-      <p class="mt-7">{{ company.signer }}</p>
+      <p class="mt-8">{{ company.signer }}</p>
       <p v-if="company.bank" class="mt-1">Bank : {{ company.bank.name }} A/C : {{ company.bank.accountNo }} A/N : {{ company.bank.accountName }}</p>
+      </template>
+
+      <!-- ST: mengikuti sheet 2 SAMPLE NOTA SMA ST.xls (dengan logo, tanpa subtotal/PPN). -->
+      <template v-else>
+        <div class="grid grid-cols-2 items-center">
+        <div class="flex justify-center"><img v-if="company.logo" :src="company.logo" :alt="company.title" class="h-auto w-[55%] object-contain" /></div>
+        <div class="pl-8 leading-tight">
+          <p class="font-bold">I N V O I C E</p>
+          <p>{{ company.city }}, {{ tanggalPanjang(invoice.invoiceDate) }}</p>
+          <p>{{ kepada.nama }}</p>
+          <p v-if="kepada.up">Up. {{ kepada.up }}</p>
+          <p>{{ kepada.alamat }}</p>
+        </div>
+        </div>
+        <div class="mt-1 grid grid-cols-2">
+          <span>No Nota : {{ invoice.invoiceNo }}</span>
+          <span class="pl-8">No PO : {{ so?.poNo || '' }}</span>
+        </div>
+        <table class="nota-tbl mt-1 w-full">
+          <colgroup><col class="w-12" /><col /><col class="w-24" /><col class="w-32" /><col class="w-32" /></colgroup>
+          <thead>
+            <tr><th>No</th><th>Nama Barang</th><th>Qty</th><th>Satuan (Rp.)</th><th>Jumlah (Rp.)</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="(l, idx) in lines" :key="idx">
+              <td class="text-center">{{ idx + 1 }}</td>
+              <td>{{ l.description }}</td>
+              <td class="text-center">{{ l.qty }} {{ l.unit }}</td>
+              <td class="text-right">{{ angka(l.unitPrice) }}</td>
+              <td class="text-right">{{ angka(l.qty * l.unitPrice) }}</td>
+            </tr>
+            <tr>
+              <!-- teks terbilang absolut: tinggi baris Total tetap sama dengan baris barang -->
+              <td colspan="3" class="nota-lepas relative"><span class="absolute left-2 top-1 right-2">Terbilang : {{ terbilang(invoice.total) }}</span>&nbsp;</td>
+              <th class="text-right">Total</th><th class="text-right">{{ angka(invoice.total) }}</th>
+            </tr>
+          </tbody>
+        </table>
+        <div class="mt-8 pl-2">
+          <p v-for="t in company.notaTransfer || []" :key="t">{{ t }}</p>
+        </div>
+        <div class="mt-4 grid grid-cols-2 text-center">
+          <p>Penerima</p><p>Hormat Kami</p>
+          <p class="mt-16">_________________________</p><p class="mt-16">{{ company.notaSigner || company.signer }}</p>
+        </div>
+      </template>
       <p v-if="invoice.note" class="no-print mt-2">Catatan: {{ invoice.note }}</p>
     </div>
 

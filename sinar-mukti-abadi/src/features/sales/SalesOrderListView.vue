@@ -5,6 +5,7 @@ import PageHeader from '@/shared/components/PageHeader.vue'
 import StatusBadge from '@/shared/components/StatusBadge.vue'
 import EmptyState from '@/shared/components/EmptyState.vue'
 import { db } from '@/services/db'
+import { features } from '@/config/company'
 import { customerOf, soTotal, soProgress, cancelSalesOrder, canCreateSo, soPaymentStatus, soLangkah, soBilling } from '@/services/sales'
 import { toneClass } from '@/shared/utils/tone'
 import { rupiah, tanggal } from '@/shared/utils/format'
@@ -34,8 +35,8 @@ const KOTAK = [
   { key: 'nota', label: 'Perlu dibuat nota', ket: 'Barang sudah dikirim', tone: 'jalan', cek: (r) => r.langkah === 'nota' },
   { key: 'faktur', label: 'Belum faktur', ket: 'Tandai sudah faktur', tone: 'perhatian', cek: (r) => r.langkah === 'faktur' },
   { key: 'bayar', label: 'Belum dibayar', ket: 'Tunggu / terima bayar', tone: 'perhatian', cek: (r) => r.langkah === 'bayar' },
-  { key: 'selesai', label: 'Selesai', ket: 'Faktur & lunas', tone: 'selesai', cek: (r) => r.langkah === 'selesai' },
-]
+  { key: 'selesai', label: 'Selesai', ket: features.ppn ? 'Faktur & lunas' : 'Lunas', tone: 'selesai', cek: (r) => r.langkah === 'selesai' },
+].filter((k) => features.ppn || k.key !== 'faktur')
 const ringkas = computed(() => KOTAK.map((k) => ({ ...k, jumlah: all.value.filter(k.cek).length })))
 const filter = ref(ringkas.value.find((k) => k.jumlah && k.key !== 'selesai')?.key || 'semua')
 const cari = ref('')

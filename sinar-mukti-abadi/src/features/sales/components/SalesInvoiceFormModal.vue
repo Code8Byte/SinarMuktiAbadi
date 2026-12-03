@@ -33,6 +33,7 @@ function blank() {
     dueDate: addDays(today(), 30),
     deliveryNoteIds: [],
     note: '',
+    kepada: '', penerima: '', alamat: '',
   }
 }
 
@@ -55,6 +56,7 @@ watch(
           dueDate: row.dueDate || addDays(row.invoiceDate, 30),
           deliveryNoteIds: [...(row.deliveryNoteIds || [])],
           note: row.note || '',
+          kepada: row.kepada || '', penerima: row.penerima || '', alamat: row.alamat || '',
         }
       : blank()
     // Default invoice baru: tagih semua surat jalan yang belum diinvoice.
@@ -90,6 +92,8 @@ watch(
   },
   { immediate: true },
 )
+
+const cust = computed(() => find('customers', form.value.customerId))
 
 const dpp = computed(() => form.value.deliveryNoteIds.reduce((a, id) => a + deliveryNoteValue(find('deliveryNotes', id)), 0))
 const preview = computed(() => computeTotals(dpp.value, features.ppn))
@@ -130,10 +134,6 @@ function submit() {
           <label class="label">Tanggal Invoice</label>
           <input v-model="form.invoiceDate" class="input" type="date" />
         </div>
-        <div>
-          <label class="label">No. Faktur (opsional)</label>
-          <input v-model.trim="form.fakturNo" class="input" placeholder="Kosong = sama dengan No. SO" />
-        </div>
         <div v-if="terms" class="sm:col-span-2">
           <label class="label">Kesepakatan Bayar (dari SO)</label>
           <p class="rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-700">
@@ -158,6 +158,13 @@ function submit() {
         <p v-if="features.ppn" class="flex items-end pb-2 text-sm text-slate-500">
           PPN 11% dikenakan otomatis.
         </p>
+      </div>
+
+      <div>
+        <p class="label">Up. (opsional, kosongkan = PIC customer)</p>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <input v-model.trim="form.penerima" class="input" :placeholder="'Up. ' + (cust?.pic || '')" aria-label="Penerima (Up.)" />
+        </div>
       </div>
 
       <div>

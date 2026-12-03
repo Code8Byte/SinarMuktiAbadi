@@ -49,6 +49,8 @@ ok(inv.row.total === inv.row.dpp + ppnSeharusnya, 'total = DPP + PPN')
 // walau dipaksa non-PPN dari payload, tetap ikut setting perusahaan
 const paksa = S.saveSalesInvoice({ ...inv.row, ppnEnabled: false }, inv.row.id)
 ok(paksa.row.ppn === ppnSeharusnya, 'ppnEnabled:false dari payload diabaikan')
+const kpd = S.saveSalesInvoice({ ...inv.row, kepada: 'PT Manual', penerima: 'Bu Sari', alamat: 'Jl. Manual 1' }, inv.row.id)
+ok(kpd.ok && kpd.row.kepada === 'PT Manual' && kpd.row.penerima === 'Bu Sari' && kpd.row.alamat === 'Jl. Manual 1', 'Kepada manual invoice tersimpan')
 // Aturan 2026-11-11 (revisi): Close/Open ditentukan tombol Sudah/Belum Faktur di SO.
 ok(so.status === 'open', 'sudah diinvoice tapi belum ditandai faktur = masih open')
 ok(S.soPaymentStatus(so) === 'belum_bayar', 'status pembayaran: belum_bayar')
@@ -524,6 +526,11 @@ ok(!P.updateItem(itX.id, { qty: 1, unitPrice: 100 }).ok && piL.total === 1221000
 itY.qtyOut = 2
 ok(!P.updateItem(itY.id, { qty: 1, unitPrice: 300000 }).ok && itY.qty === 2, 'qty di bawah yang sudah keluar ditolak')
 itY.qtyOut = 0
+// Ganti nama barang: hanya lot ini yang berubah, nama kosong ditolak
+ok(P.updateItem(itX.id, { qty: 1, unitPrice: 500000, name: ' X baru ' }).ok && itX.name === 'X baru' && itY.name === 'Y', 'ganti nama barang nota (lot ini saja)')
+ok(!P.updateItem(itX.id, { qty: 1, unitPrice: 500000, name: '  ' }).ok && itX.name === 'X baru', 'nama barang kosong ditolak')
+ok(P.updateItem(itX.id, { qty: 1, unitPrice: 500000 }).ok && itX.name === 'X baru', 'tanpa name: nama lama dipertahankan')
+P.updateItem(itX.id, { qty: 1, unitPrice: 500000, name: 'X' })
 // Langkah berikutnya SO (tombol utama di daftar SO)
 const soL = buatSo('2026-09-01', 'Langkah', 2, 50000)
 ok(S.soLangkah(soL) === 'kirim', 'SO baru: langkah kirim')
@@ -568,4 +575,19 @@ ok(tinggiKertas(500) === 14 && tinggiKertas(600) === 28, 'nota pendek 14 cm, pan
   const al = P.alokasiStok(a, 2)
   ok(al.length === 2 && al[0].qty === 1 && al[1].qty === 1, 'alokasi FIFO antar lot')
   db.items.splice(db.items.indexOf(a), 2)
+}
+
+// ST (tanpa PPN): tidak ada langkah faktur; Close = terkirim + semua SJ dinota, fakturStatus 'belum' diabaikan.
+{
+  const ppnAsli = features.ppn
+  features.ppn = false
+  const st = S.saveSalesOrder({ customerId: cust.id, orderDate: '2026-09-01', poNo: '', note: '', lines: [{ description: 'Jasa ST', unit: 'unit', qty: 1, unitPrice: 50000 }] }).row
+  const sj = S.createDeliveryNote({ salesOrderId: st.id, deliveredAt: '2026-09-01', lines: [{ salesOrderLineId: st.lines[0].id, qty: 1 }] })
+  ok(st.status === 'open' && S.soLangkah(st) === 'nota', 'ST: terkirim belum dinota = open, langkah nota')
+  S.saveSalesInvoice({ customerId: cust.id, salesOrderId: st.id, invoiceDate: '2026-09-02', paymentType: 'tempo', dueDate: '2026-10-02', deliveryNoteIds: [sj.row.id] })
+  st.fakturStatus = 'belum'
+  S.syncAllSoStatus()
+  ok(st.status === 'close' && S.soLangkah(st) === 'bayar', 'ST: terkirim + dinota = close walau fakturStatus belum, langkah bayar')
+  ok(!S.setSoFaktur(st.id, 'sudah').ok, 'ST: tandai faktur ditolak')
+  features.ppn = ppnAsli
 }

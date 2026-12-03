@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { rupiah } from '@/shared/utils/format'
+import { db } from '@/services/db'
 
 const props = defineProps({ modelValue: { type: Array, required: true } })
 const emit = defineEmits(['update:modelValue'])
@@ -15,6 +16,23 @@ function removeLine(idx) {
   const next = [...lines.value]
   next.splice(idx, 1)
   emit('update:modelValue', next)
+}
+
+// Riwayat deskripsi: pemakaian terbaru per deskripsi (SO terbaru dulu, hit pertama menang).
+const riwayat = computed(() => {
+  const m = new Map()
+  ;[...db.salesOrders]
+    .sort((a, b) => String(b.orderDate).localeCompare(String(a.orderDate)) || b.id - a.id)
+    .forEach((so) => (so.lines || []).forEach((l) => {
+      const k = (l.description || '').trim().toLowerCase()
+      if (k && !m.has(k)) m.set(k, l)
+    }))
+  return m
+})
+
+function isiDariRiwayat(line) {
+  const r = riwayat.value.get((line.description || '').trim().toLowerCase())
+  if (r) Object.assign(line, { unit: r.unit, unitCost: r.unitCost, unitPrice: r.unitPrice })
 }
 
 const total = computed(() => lines.value.reduce((a, l) => a + Number(l.qty || 0) * Number(l.unitPrice || 0), 0))
@@ -35,7 +53,7 @@ const total = computed(() => lines.value.reduce((a, l) => a + Number(l.qty || 0)
         <tbody>
           <tr v-for="(line, idx) in lines" :key="idx">
             <td class="text-slate-400">{{ idx + 1 }}</td>
-            <td><input v-model.trim="line.description" class="input" placeholder="Jasa bubut poros stainless" /></td>
+            <td><input v-model.trim="line.description" class="input" list="riwayat-deskripsi" placeholder="Jasa bubut poros stainless" @change="isiDariRiwayat(line)" /></td>
             <td><input v-model.number="line.qty" class="input" type="number" min="0" step="1" /></td>
             <td><input v-model.trim="line.unit" class="input" /></td>
             <td><input v-model.number="line.unitCost" class="input" type="number" min="0" step="1" /></td>
@@ -49,6 +67,7 @@ const total = computed(() => lines.value.reduce((a, l) => a + Number(l.qty || 0)
           <tr><td colspan="6" class="text-right">Total</td><td class="text-right">{{ rupiah(total) }}</td><td></td></tr>
         </tfoot>
       </table>
+      <datalist id="riwayat-deskripsi"><option v-for="d in riwayat.values()" :key="d.description" :value="d.description" /></datalist>
     </div>
   </div>
 </template>

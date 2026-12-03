@@ -127,11 +127,13 @@ export function syncSoStatus(soId) {
   const so = find('salesOrders', soId)
   if (!so || so.status === 'cancel') return
   // Data lama menyimpan faktur per invoice: turunkan sekali ke tingkat SO.
-  if (!so.fakturStatus) {
+  if (features.ppn && !so.fakturStatus) {
     const invs = salesInvoicesOfSo(so.id)
     update('salesOrders', soId, { fakturStatus: invs.length && invs.every((i) => i.fakturStatus === 'sudah') ? 'sudah' : 'belum' })
   }
-  const status = so.fakturStatus === 'sudah' && soBilling(so).terkirim ? 'close' : 'open'
+  const b = soBilling(so)
+  // ST tanpa faktur: Close saat semua terkirim dan semua surat jalan sudah dinota.
+  const status = (features.ppn ? so.fakturStatus === 'sudah' && b.terkirim : b.tertagih) ? 'close' : 'open'
   if (so.status !== status) update('salesOrders', soId, { status })
 }
 
@@ -144,6 +146,7 @@ function fakturInvoiceDariSo(so) {
 export function setSoFaktur(soId, status) {
   const so = find('salesOrders', soId)
   if (!so) return { ok: false, message: 'Sales Order tidak ditemukan.' }
+  if (!features.ppn) return { ok: false, message: 'Tidak ada faktur untuk perusahaan ini.' }
   if (so.status === 'cancel') return { ok: false, message: 'Sales Order sudah dibatalkan.' }
   if (!['sudah', 'belum'].includes(status)) return { ok: false, message: `Status faktur "${status}" tidak dikenal.` }
   if (status === 'sudah' && !soBilling(so).terkirim) {
@@ -205,7 +208,7 @@ export function soLangkah(so) {
   if (soPakaiJadwal(so) && !b.invoiceCount) return 'jadwal'
   if (!b.terkirim) return 'kirim'
   if (!soPakaiJadwal(so) && uninvoicedDeliveryNotes(so.id).length) return 'nota'
-  if (so.status !== 'close') return 'faktur'
+  if (so.status !== 'close') return features.ppn ? 'faktur' : 'nota'
   if (b.sisa > 0) return 'bayar'
   return 'selesai'
 }
